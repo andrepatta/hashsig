@@ -1,0 +1,10 @@
+version: "2"
+
+run:
+  timeout: 5m
+
+linters:
+  default: standard
+  disable:
+    # Too noisy on idiomatic `defer f.Close()` / tmpfile-cleanup patterns.
+    - errcheck

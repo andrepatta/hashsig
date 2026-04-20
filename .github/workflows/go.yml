@@ -1,0 +1,91 @@
+name: go
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'go/**'
+      - 'test-vectors/**'
+      - '.github/workflows/go.yml'
+      - 'Makefile'
+  pull_request:
+    paths:
+      - 'go/**'
+      - 'test-vectors/**'
+      - '.github/workflows/go.yml'
+      - 'Makefile'
+
+# Only the latest run per ref matters — kill stale jobs on new pushes.
+concurrency:
+  group: go-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: go
+
+jobs:
+  build:
+    name: build / vet / test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go/go.mod
+          # No go.sum (no third-party deps). Add cache-dependency-path:
+          # go/go.sum when deps are introduced.
+
+      - name: go build
+        run: go build ./...
+
+      - name: go vet
+        run: go vet ./...
+
+      # `go test -race` is stronger than `make check` (which omits -race)
+      # and exercises every committed KAT against the Go reference
+      # implementation — the wire-format guardrail referenced by H1.
+      - name: go test -race
+        run: go test -race ./...
+
+  vectors:
+    # Regenerate every committed KAT from the Go reference and fail if
+    # the tree diff is non-empty. Catches two things at once: a code
+    # change that shifts the wire without a matching `make vectors`
+    # rerun, and non-determinism in the generator itself.
+    name: vectors determinism
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go/go.mod
+
+      - name: make vectors
+        working-directory: ${{ github.workspace }}
+        run: make vectors
+
+      - name: assert test-vectors/ unchanged
+        working-directory: ${{ github.workspace }}
+        run: git diff --exit-code -- test-vectors/
+
+  lint:
+    name: golangci-lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go/go.mod
+          cache: false
+
+      - uses: golangci/golangci-lint-action@v8
+        with:
+          version: v2.5.0
+          working-directory: go

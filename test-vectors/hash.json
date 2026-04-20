@@ -1,0 +1,81 @@
+{
+  "primitive": "hash",
+  "description": "SHA-256 tweakable hash family and ADRS compressed layout. The ADRS KAT pins the 22-byte wire layout; the tweakable-hash roundtrips pin byte-exact F/H/T_l/PRF/PRFmsgR/Hmsg outputs for fixed (pk_seed, adrs, input) triples so ports can diff against the Go reference implementation.",
+  "n_bytes": 16,
+  "cases": [
+    {
+      "chain": 0,
+      "expected_bytes_hex": "010000deadbeefcafe030000002a0000000000000000",
+      "hash": 0,
+      "keypair": 42,
+      "kind": "adrs_compress",
+      "layer": 1,
+      "name": "adrs_compressed_layer1_forstree_kp42",
+      "tree": "0000deadbeefcafe",
+      "type": 3
+    },
+    {
+      "adrs": {
+        "bytes_hex": "020123456789abcdef00000000070000000300000005"
+      },
+      "expected_digest_hex": "297fad2e507877b89c131467fd8defc2",
+      "input_hex": "42424242424242424242424242424242",
+      "kind": "f",
+      "name": "f_wots_hash_kp7_c3_h5",
+      "pk_seed_hex": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "adrs": {
+        "bytes_hex": "020123456789abcdef00000000070000000300000005"
+      },
+      "expected_digest_hex": "405231e5231760a8365c8d61fe5fb890",
+      "kind": "h",
+      "left_hex": "42424242424242424242424242424242",
+      "name": "h_two_child",
+      "pk_seed_hex": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "right_hex": "99999999999999999999999999999999"
+    },
+    {
+      "adrs": {
+        "bytes_hex": "020123456789abcdef00000000070000000300000005"
+      },
+      "expected_digest_hex": "3ebed88a6d0cf352aca04ea3f6eb10f0",
+      "inputs_hex": [
+        "42424242424242424242424242424242",
+        "99999999999999999999999999999999",
+        "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      ],
+      "kind": "tl",
+      "name": "tl_three_inputs",
+      "pk_seed_hex": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "adrs": {
+        "bytes_hex": "020123456789abcdef00000000070000000300000005"
+      },
+      "expected_digest_hex": "d0af6c124138fb11c8b835b4be7e38a1",
+      "kind": "prf",
+      "name": "prf_sk_seed_adrs",
+      "pk_seed_hex": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "sk_seed_hex": "55555555555555555555555555555555"
+    },
+    {
+      "counter": 0,
+      "expected_digest_hex": "4864d856a54ebae1b8291d1e2cfca1a85f67fac5607fd4d0de12a19855083531",
+      "kind": "prfmsgr",
+      "msg_hex": "686173687369672d747765616b61626c652d686173682d6b61742d7631",
+      "name": "prfmsgr_opt_msg_ctr0",
+      "opt_hex": "00000000000000000000000000000000",
+      "sk_prf_hex": "77777777777777777777777777777777"
+    },
+    {
+      "expected_digest_hex": "55db7ef02c9f7458f9ee76b20a0799432f7f76765ef31ee5d1abcdf9d6af4931b76c341e69dca293d7a9b0bafbeba75af1939070db5ca1219b5115fa932adc98",
+      "kind": "hmsg",
+      "msg_hex": "686173687369672d747765616b61626c652d686173682d6b61742d7631",
+      "name": "hmsg_r_pkseed_pkroot_msg",
+      "pk_root_hex": "297fad2e507877b89c131467fd8defc2",
+      "pk_seed_hex": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "r_hex": "4864d856a54ebae1b8291d1e2cfca1a8"
+    }
+  ]
+}

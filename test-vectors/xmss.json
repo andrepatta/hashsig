@@ -1,0 +1,61 @@
+{
+  "primitive": "xmss",
+  "description": "Balanced and unbalanced XMSS KATs. The unbalanced auth-path length map pins §B.3 left-filled tree geometry. Roundtrip snapshots pin the byte-exact (root, sig) produced for fixed seeds, so cross-language ports diff against the Go reference.",
+  "n_bytes": 16,
+  "cases": [
+    {
+      "expected": {
+        "0": 1,
+        "1": 2,
+        "2": 3,
+        "3": 4,
+        "4": 5,
+        "5": 5
+      },
+      "kind": "uxmss_authpath_length",
+      "name": "uxmss_authpath_len_n6",
+      "num_leaves": 6
+    },
+    {
+      "base_adrs": {
+        "bytes_hex": "00000000000000000000000000000000000000000000"
+      },
+      "expected_root_hex": "d4a38c0a60d72bce563624dacd1567d0",
+      "expected_sig_hex": "aeaa0af00c4101442f2393641878fd964352c3958ec855080cdb854794082ebdc73a444eb7b06b7cd932a4fd32fd00b1ecefb73960da3f12c60651cd1e7fdc0bbf89e39f299e4ec655a8b19c47f1e66dc76eb00126c44fc8da8b1f10c6bc2afe897bea61ce3f764813e3c4279fd33572547ad5a02a2afa337f22de53699d1ae09ec8f1b0ef1e36f362a9269a4f73ee9a41d0f2922a84547803c25a3596426ec7e3ce0e4d5f54d6c948c16233998bca4184d3b8ad0b86b034f2f6f59424e8e9eb6f222a93a9a96c04d58ec3905d50d7579631b2360b72adf50db39d87650068facf30126fcef2d71e771822bdbcf6f335a8229fb0ea42f8abb7db0f88d200132e61008debf04d5559e5192908d37afe6626f27e6b148cccc866d23cf93712cf43a5cf09d3cfaa4788654bc6e61c8c582338e2b49e9feb9fcc566a25665671602bbbdee0bfa772f029e715a24c18ceb8fe64a3d0d1909facbd82def3069be27354e56e05cf0b9b07df64294e5f1a0bb59743b23414afb355071fc7984fe84ba98e934b00b37126e90bf2c0228874bd752874b672f3f3ce719211f3032b2d3c0cdf42d685bab98989c27e9fce4716100fb0359100fe1324f03aa8f9f95c1a77f65039fada3c2b80c1fce22b7841e1bc755903a406f838a5e46729a82caa1ad3023f3df0361b5c493b0581bce976acfd1b6064444efd886afc7b63db72e8373dd899cb71ddad4fe2b7147f48d510094eceaa8f5be54923aa59b195d1842c9db1fdf30e51ed77040ea6c747a7936948b9637c9d657ce890f0e512cb56d4c51b479224103f279757fd83a18582b70b76bd388a2550a4b32a8cec647fbe84a70ce542df38aea52d502c35f9d459ed0be1aec968",
+      "height": 4,
+      "idx": 5,
+      "kind": "balanced_roundtrip",
+      "msg_hex": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5",
+      "name": "xmss_balanced_h4_wotstw_idx5",
+      "pk_seed_hex": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "sk_seed_hex": "77777777777777777777777777777777",
+      "wots": {
+        "m": 16,
+        "n": 16,
+        "w": 16
+      }
+    },
+    {
+      "base_adrs": {
+        "bytes_hex": "00000000000000000000000000000000000000000000"
+      },
+      "expected_root_hex": "02e8515ae78334841d8749f468d85c48",
+      "expected_sig_hex": "6420094a7f3c2866fee5a4915d45eee3149d20e3f1cce98a497cf7cdcc66633948dd13846fbeab31050088d9348b215e955119bc56eb857acf12013566512badd78a985b1abe87b255c96e7ab5b245dadf4991f7756294f3ce63a06ea41c789726dc529c3cfcf19b909e6bb3e8801e980f7fafb17d03b58b950fd8e70c9cc82a63264a93b76ab2fc69c619aa24c0ade174013dccfd98a6bd9e60403488ec85a5f34156d72342740af8cc5f7551a8e7bb8638452cde739b7112a4adb96c40a9f944cbfba9817aa12b682c8f719217ea57ab8781714970501e4136340a6d26cd1a6c85c9534b9c3615c5ab23da49d46980070338b5f5b2b2b333994fd268248b46ffd5737bbe7eb446c2bd2373ce9b7ff555d36e275bb14f8b9757b3053fa0cae8abc6a26f3b146da1f1c406a346b34f2df508c127fe3dbcc8838f04eca9cdd7d163885734fa7f7b6e7e8d3a34e5645208537a16f838152cf7ec745282f812ec27f967791fa9189cb5a688522fcea52506afcf2f62519819c798ff478da0f02f9cc604dc06df9e176a6ea80f6d0aff73ed82427e2b14df242740a5ee1dc00a954d1ddbd3c84c401196d1dc063988e65ae5abb5f4f431dbefce2e8044dfc4f8384494691fecd26432ea3c657224969446349556e51e9f6b02044857339be9777504aef0a2786791916ecb8cc1be9a109aa6ee6b63da63a5d686e58862da76f9ee0400000002220aa842e83360491ca98514029b6e2d55efc277f4842dd0f0f6f5005ec7924c5490b55209e0fbad196b893bf347d889",
+      "kind": "uxmss_roundtrip",
+      "msg_hex": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5",
+      "name": "uxmss_n5_wotsplusc_q2",
+      "num_leaves": 5,
+      "pk_seed_hex": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "q": 2,
+      "sk_seed_hex": "77777777777777777777777777777777",
+      "wotsplusc": {
+        "m": 16,
+        "n": 16,
+        "r_bits": 32,
+        "s": 240,
+        "w": 16,
+        "z": 0
+      }
+    }
+  ]
+}

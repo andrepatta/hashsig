@@ -1,0 +1,135 @@
+{
+  "primitive": "wotsc",
+  "description": "WOTS-TW (§4) and WOTS+C (§5) KATs. The basew decode KAT pins the base-w digit packing; the sizes KAT asserts the signature arithmetic used downstream by XMSS leaf layout and SHRINCS/SHRIMPS budgeting; the roundtrip snapshots pin byte-exact (pk, sig) for fixed inputs; the counter_be_pack cases pin hash.ToByteBE(counter, ⌈rBits/8⌉) for every counter width WOTS+C actually uses, so cross-language ports can diff the BE counter packing in isolation.",
+  "n_bytes": 16,
+  "cases": [
+    {
+      "expected_digits": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        0,
+        0,
+        0,
+        1,
+        1,
+        2,
+        2,
+        3,
+        3,
+        4,
+        4,
+        5,
+        5,
+        6,
+        6,
+        7,
+        7
+      ],
+      "input_hex": "123456789abcdef00011223344556677",
+      "kind": "basew",
+      "name": "basew_w16_32_nibbles",
+      "out": 32,
+      "w": 16
+    },
+    {
+      "expected_ell": 18,
+      "expected_sig_size": 292,
+      "kind": "wotsplusc_sizes",
+      "m": 9,
+      "n": 16,
+      "name": "shrincs_ots_l1_sizes",
+      "r_bits": 32,
+      "s": 135,
+      "w": 16,
+      "z": 0
+    },
+    {
+      "adrs": {
+        "bytes_hex": "001234567890abcdef000000002a0000000000000000"
+      },
+      "expected_pk_hex": "15fea9e880dc10ab9d720ce4a6b4703c",
+      "expected_sig_hex": "d4e9ec21c79eb08b01ff081a1041b783237bdcc19a32fdf09c7b7ba74aca629fdee548ed6b974814929870d0ca653aaf89fcfb7d47629d27b6bb145bbaeb2ec9f6519beca890e6863d4bd12ed65929ca2b3121dba8bf7151c2350f80f9389942a85b25d8976b555970c17218fd794ce27a3346f409665c8df04209ab03de88b0463eabbddd3fdce056f88498f411e712fe113189c3a81876e82e5dc279208f977ba0a7e6e0ac1c73f2a5e99b8bee7228f131fbc84b0eebe52491f20f4a90db6853ed59dad0473049293a6413c41cc65d89543cebb2740c2d89f621a9a3b7d2c6e3aa2b6bc92808bcfde5df7081725591fde9fad6f2685252616b17247f87ad0573df8f54d93b42fe24383e1b0f506379176566f64fe6bbd2f4a746e77e5fe0c0a6ef2ef9833cd2b44a4948d99155d3686c7147438301338c07117efd1ffbeca49c3ab894a5a06642fd84e4ad9d6d07f62a3561597bd27b9f7213a44f220fbc21ed8d6ba1f751a381c7b5d9c80b48f6d7aadf47c87e276b0a307115c80f053500ff403723f9d7f2004dc57bc212dd28cdbf935c29e182b4ab7c06c3608930cd100a0bcccad56ad4d3803586b7297360ca8823662d716f384650f01fcf352ef1fac46e951a13c44f5fe4da14f6569bb07e2d172ffd6d45f0a76d8406d0904cc99dcd23e2679a3cdcfa0264bf351e77cd700f4ff50b35504d6c65aff3986f8b2c5263c3678ca49ff2b4f54f873e93b37c296a42b9a0865c1086995ebdafc8aa13e0401b7ced2da7f40f577d79171f017c6f",
+      "kind": "wotstw_roundtrip",
+      "m": 16,
+      "msg_hex": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+      "n": 16,
+      "name": "wotstw_n16_m16_w16_roundtrip",
+      "pk_seed_hex": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "sk_seed_hex": "cccccccccccccccccccccccccccccccc",
+      "w": 16
+    },
+    {
+      "adrs": {
+        "bytes_hex": "001234567890abcdef000000002a0000000000000000"
+      },
+      "expected_pk_hex": "f4c139406b420d264e79d084a29a357a",
+      "expected_sig_hex": "4bf6745cafde21faa66a981677e3707e6dbeeca0d8b70af8a99ae22d96ea673a62a247f6c50f228cc3ce406ee0ab0fa6343791e9a232bb00415b7ffe08d270ca5befaf839769856231952dacd47b366bad3bf227976857eb927c4baa3e57cba9b2acf288502ea174736fd5b31b3da3f3e6f0538e83fa05a20cbf1fbec71f62609de750fd59e225df0768da63e0c39c40a975ab621e61479dd4db8a3675837a48444abeaa5300a13740df1001a022e161d497773e6df07f72605f638e44a146d432b81af2cbf6cda818185a331070bab68d2cb2cc3e9660547b582ca54132afc5df7fccecebf2dcb9cac5785c6cf7a2c3391678148484525dfafa50852b79416ffa20e16881e2c6a964f7fc1beb6af00ce223c6b1cff30f15b92240a173066f21bc738db0e9b4b80f11612883c4d2cb944a4fedb7ba5654c1c698da96e3a3764ecb90f663d1122387d503a3637029bd81239d190f2ff735884c4cfb94fda4806aa1da2dc4220d65e76f8ae49667fdff2bd487b6aa1fb029a2998d33969323cd013e2e83bb92e9f09b60c500ff5bfb7a4c777971dc4150ab38aa031e12c217ecc29504a902f85005fd606cc1f5a93502baaf1cd9d919707f12d4f3294d0081c46a3420ea45f943f68d87c07713490e0cb4d13045fb69b3cd07d858654928d34ac06aa9279b7332f2c6f5d2b47faca52683ac5d18a0e06113154ed41baf727566c800000064",
+      "kind": "wotsplusc_roundtrip",
+      "m": 16,
+      "msg_hex": "33333333333333333333333333333333",
+      "n": 16,
+      "name": "wotsplusc_n16_m16_w16_s240_r32_roundtrip",
+      "pk_seed_hex": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "r_bits": 32,
+      "s": 240,
+      "sk_seed_hex": "abababababababababababababababab",
+      "w": 16,
+      "z": 0
+    },
+    {
+      "counter": 1,
+      "expected_bytes_hex": "01",
+      "kind": "counter_be_pack",
+      "name": "counter_be_rbits1",
+      "r_bits": 1
+    },
+    {
+      "counter": 167,
+      "expected_bytes_hex": "a7",
+      "kind": "counter_be_pack",
+      "name": "counter_be_rbits8",
+      "r_bits": 8
+    },
+    {
+      "counter": 423,
+      "expected_bytes_hex": "01a7",
+      "kind": "counter_be_pack",
+      "name": "counter_be_rbits9",
+      "r_bits": 9
+    },
+    {
+      "counter": 57005,
+      "expected_bytes_hex": "dead",
+      "kind": "counter_be_pack",
+      "name": "counter_be_rbits16",
+      "r_bits": 16
+    },
+    {
+      "counter": 12648430,
+      "expected_bytes_hex": "c0ffee",
+      "kind": "counter_be_pack",
+      "name": "counter_be_rbits24",
+      "r_bits": 24
+    },
+    {
+      "counter": 2309737967,
+      "expected_bytes_hex": "89abcdef",
+      "kind": "counter_be_pack",
+      "name": "counter_be_rbits32",
+      "r_bits": 32
+    }
+  ]
+}
