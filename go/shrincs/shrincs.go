@@ -190,9 +190,10 @@ func boundMessage(ctx, slRoot, msg []byte) []byte {
 // for deterministic stateless signing or 16 bytes of fresh randomness;
 // the stateful path ignores it.
 //
-// Signing two different (msg, ctx) pairs with the same stateCtr breaks
-// the scheme. The caller must persist the next counter (or a record of
-// exhaustion) before calling Sign; StatefulKey does this.
+// sk must be the output of Keygen; check imported keys with
+// ValidateSecretKey. Signing two different (msg, ctx) pairs with the same
+// stateCtr breaks the scheme. The caller must persist the next counter (or
+// a record of exhaustion) before calling Sign; StatefulKey does this.
 func Sign(msg, ctx, sk []byte, stateCtr *uint64, optRand []byte) ([]byte, error) {
 	if len(ctx) > MaxContextLen {
 		return nil, ErrContextTooLong

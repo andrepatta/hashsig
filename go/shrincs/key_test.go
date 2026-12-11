@@ -2,9 +2,11 @@ package shrincs
 
 import (
 	"bytes"
+	"encoding/hex"
 	"errors"
 	"io/fs"
 	"math"
+	"os"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -255,6 +257,33 @@ func TestStatefulKeyWithFileState(t *testing.T) {
 	}
 	if ctr, _, err := k2.Counter(); err != nil || ctr != 1 {
 		t.Fatalf("ctr=%d err=%v", ctr, err)
+	}
+}
+
+// The stored state is shared with the C++ implementation, so a state file
+// written by one opens in the other. Both test suites pin the same file
+// bytes: a UXMSS depth-1 key for seed testSeed(11) after one stateful
+// signature, i.e. version 1, structure (0, 1), the public key, no flags,
+// counter 1, and the CRC32 trailer.
+func TestStateFileLayout(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "key.state")
+	k, err := NewStatefulKey(testSeed(11), Unbalanced(1), filestate.New(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := k.Sign([]byte("m"), nil); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, _ := hex.DecodeString("0100012b2c2d2e2f303132333435363738393a4536ae3bec9dd1de7803b26872fe685860334f69e49020044450b50ac15832970000000000000000011bcc2d89")
+	if !bytes.Equal(got, want) {
+		t.Fatalf("state file %x, want %x", got, want)
+	}
+	if !bytes.Equal(got[3:3+PublicKeySize], k.PublicKey()) {
+		t.Fatal("state file does not record the public key")
 	}
 }
 

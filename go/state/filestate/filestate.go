@@ -29,7 +29,7 @@ import (
 )
 
 // New returns a filesystem-backed StateIO at path, or nil if path is
-// empty (nil StateIO disables persistence inside the wrappers).
+// empty. The stateful key constructors reject a nil StateIO.
 func New(path string) state.StateIO {
 	if path == "" {
 		return nil

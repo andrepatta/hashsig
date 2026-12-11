@@ -11,11 +11,10 @@
 //
 //	[N-byte body][4-byte CRC32-IEEE over body, big-endian]
 //
-// The CRC catches single-bit / partial-write corruption that a
-// cached-root equality check alone would miss. Combined with the
-// wrapper-layer cached roots, tamper survives only if both the CRC
-// and the roots are coordinated — vanishingly unlikely for natural
-// disk corruption.
+// The CRC catches single-bit / partial-write corruption. The stateful
+// key additionally checks the public key recorded in the body, so a
+// record survives tampering only if both are rewritten consistently —
+// vanishingly unlikely for natural disk corruption.
 
 package state
 
@@ -42,8 +41,8 @@ const CRCLen = 4
 //   - Write atomically replaces the stored body with data. Must be
 //     durable enough that a crash after return leaves either the new
 //     body visible on next read, or the old — never a partial write.
-//   - A nil StateIO value passed to a key constructor means "no
-//     persistence"; the key operates purely in memory.
+//   - The stateful key constructors reject a nil StateIO: stateful
+//     signing requires persistent state.
 type StateIO interface {
 	Read() ([]byte, error)
 	Write(data []byte) error
