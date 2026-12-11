@@ -9,9 +9,9 @@ and can be undetectable in regular use.
 ## Ground rules
 
 1. **The SHRINCS BIP is the specification.** Every algorithm, constant,
-   address layout and byte order follows the BIP draft vendored in
-   `spec/bip-shrincs/`, and its reference implementation
-   (`test-vectors/reference/shrincs.py`). Do not "clean up" crypto logic,
+   address layout and byte order follows the BIP draft and its reference
+   implementation, both in the `third_party/shrincs-bip` submodule
+   (`SHRINCS.md` and `impl/shrincs.py`). Do not "clean up" crypto logic,
    change domain separation, endianness or hash functions, or add early
    returns unless the change brings the code into agreement with the BIP.
    A behavior the BIP does not prescribe is a discussion, not a commit.
@@ -62,14 +62,15 @@ and can be undetectable in regular use.
 For each change to an algorithm:
 
 1. Read the BIP section and the matching function in
-   `test-vectors/reference/shrincs.py`.
+   `third_party/shrincs-bip/impl/shrincs.py`.
 2. Implement it in the unit named after the BIP section, in both
    languages (`go/<package>/` and `cpp/include/hashsig/<unit>.h` with
    `cpp/src/<unit>.cpp`), keeping the BIP's argument order and naming
    visible in the code and doc comments.
 3. Make sure the test vectors exercise it; extend
    `test-vectors/gen/gen_vectors.py` and run `make vectors` if they do not.
-4. `make test` — every vector must match byte for byte in Go and C++.
+4. `make test` — every vector, ours and the BIP's, must match byte for
+   byte in Go and C++.
 5. Keep the banner and BIP section reference current in the package's
    `doc.go` and at the top of the C++ header.
 

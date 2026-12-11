@@ -21,6 +21,9 @@ CMakeFiles/
 cmake_install.cmake
 compile_commands.json
 
+# Generated from the BIP repository by `make official-vectors`
+test-vectors/official/
+
 # Editors / OS
 .idea/
 .vscode/

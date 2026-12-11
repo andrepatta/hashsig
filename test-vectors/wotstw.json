@@ -1,7 +1,7 @@
 {
  "primitive": "wotstw",
  "description": "WOTS-TW one-time signatures (stateless path).",
- "source": "SHRINCS BIP draft v0.2.0 (bitcoin/bips#2407, head 7bfbd444c4dd), reference implementation bip-XXXX/impl/shrincs.py",
+ "source": "SHRINCS BIP draft v0.2.0 (SHRINCS/shrincs-bip at 9a04e765197b), reference implementation impl/shrincs.py",
  "cases": [
   {
    "name": "message_to_indexes/bip_example",

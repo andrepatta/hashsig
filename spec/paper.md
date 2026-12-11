@@ -7,6 +7,6 @@
 
 The paper surveys hash-based signature constructions for Bitcoin and
 introduces the SHRINCS idea of pairing a stateful and a stateless scheme
-under one key. hashsig implements the SHRINCS BIP (`bip-shrincs/`), which
+under one key. hashsig implements the SHRINCS BIP (`third_party/shrincs-bip`), which
 fixes the concrete construction, parameters and encodings; where the two
 differ, the BIP applies. The paper is kept here as background.

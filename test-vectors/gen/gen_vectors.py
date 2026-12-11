@@ -2,7 +2,7 @@
 """Generate test-vectors/*.json from the SHRINCS BIP reference implementation.
 
 Every expected value in the emitted files is computed by
-test-vectors/reference/shrincs.py, the executable specification that
+third_party/shrincs-bip/impl/shrincs.py, the executable specification that
 accompanies the SHRINCS BIP draft. Nothing here is computed by the Go
 implementation: the Go tests check Go output against these files.
 
@@ -17,19 +17,26 @@ seed, message and randomizer is derived from a fixed label with SHA-256.
 import hashlib
 import json
 import os
+import subprocess
 import sys
 
 sys.dont_write_bytecode = True
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-sys.path.insert(0, os.path.join(ROOT, "reference"))
+BIP = os.path.join(os.path.dirname(ROOT), "third_party", "shrincs-bip")
+sys.path.insert(0, os.path.join(BIP, "impl"))
 
 import shrincs as s  # noqa: E402
 
+BIP_COMMIT = subprocess.run(
+    ["git", "-C", BIP, "rev-parse", "--short=12", "HEAD"],
+    check=True, capture_output=True, text=True,
+).stdout.strip()
+
 SOURCE = (
-    "SHRINCS BIP draft v0.2.0 (bitcoin/bips#2407, head 7bfbd444c4dd), "
-    "reference implementation bip-XXXX/impl/shrincs.py"
+    f"SHRINCS BIP draft v0.2.0 (SHRINCS/shrincs-bip at {BIP_COMMIT}), "
+    "reference implementation impl/shrincs.py"
 )
 
 

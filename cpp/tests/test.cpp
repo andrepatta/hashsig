@@ -1,12 +1,17 @@
 #include "test.h"
 
+#include <hashsig/hash.h>
+
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 
-#ifndef HASHSIG_TEST_VECTORS_DIR
-#error "HASHSIG_TEST_VECTORS_DIR must be defined"
+#if !defined(HASHSIG_TEST_VECTORS_DIR) || !defined(HASHSIG_BIP_VECTORS_DIR) || \
+    !defined(HASHSIG_OFFICIAL_VECTORS_DIR)
+#error "HASHSIG_TEST_VECTORS_DIR, HASHSIG_BIP_VECTORS_DIR and HASHSIG_OFFICIAL_VECTORS_DIR must be defined"
 #endif
 
 namespace hashsig::test {
@@ -86,6 +91,101 @@ std::vector<UniValue> LoadCases(const std::string& name)
     const UniValue& cases = doc.find_value("cases");
     if (!cases.isArray() || cases.empty()) AbortWith(path + " has no cases");
     return cases.getValues();
+}
+
+namespace {
+
+std::string ReadFile(const std::string& path, const std::string& hint)
+{
+    std::ifstream f(path, std::ios::binary);
+    if (!f) AbortWith("cannot open " + path + " (" + hint + ")");
+    return std::string((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+}
+
+// ParseCsv parses RFC 4180 CSV as Python's csv module writes it: CRLF or LF
+// line ends, fields optionally quoted, "" for a quote inside quotes.
+std::vector<std::vector<std::string>> ParseCsv(const std::string& text)
+{
+    std::vector<std::vector<std::string>> rows;
+    std::vector<std::string> row;
+    std::string field;
+    bool quoted = false;
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        const char ch = text[i];
+        if (quoted) {
+            if (ch != '"') {
+                field.push_back(ch);
+            } else if (i + 1 < text.size() && text[i + 1] == '"') {
+                field.push_back('"');
+                ++i;
+            } else {
+                quoted = false;
+            }
+        } else if (ch == '"') {
+            quoted = true;
+        } else if (ch == ',') {
+            row.push_back(std::move(field));
+            field.clear();
+        } else if (ch == '\n' || ch == '\r') {
+            if (ch == '\r' && i + 1 < text.size() && text[i + 1] == '\n') ++i;
+            row.push_back(std::move(field));
+            field.clear();
+            rows.push_back(std::move(row));
+            row.clear();
+        } else {
+            field.push_back(ch);
+        }
+    }
+    if (quoted) AbortWith("unterminated quoted CSV field");
+    if (!field.empty() || !row.empty()) {
+        row.push_back(std::move(field));
+        rows.push_back(std::move(row));
+    }
+    return rows;
+}
+
+} // namespace
+
+std::vector<std::string> OfficialNames()
+{
+    std::vector<std::string> names;
+    std::error_code ec;
+    const std::string suffix = ".csv.fp";
+    for (const auto& entry : std::filesystem::directory_iterator(HASHSIG_BIP_VECTORS_DIR, ec)) {
+        const std::string file = entry.path().filename().string();
+        if (file.size() > suffix.size() && file.compare(file.size() - suffix.size(), suffix.size(), suffix) == 0) {
+            names.push_back(file.substr(0, file.size() - suffix.size()));
+        }
+    }
+    if (names.empty()) {
+        AbortWith(std::string("no BIP vector fingerprints in ") + HASHSIG_BIP_VECTORS_DIR +
+                  " (run `git submodule update --init`)");
+    }
+    std::sort(names.begin(), names.end());
+    return names;
+}
+
+std::vector<std::vector<std::string>> LoadOfficial(const std::string& name, const std::vector<std::string>& header)
+{
+    std::string fp = ReadFile(std::string(HASHSIG_BIP_VECTORS_DIR) + "/" + name + ".csv.fp",
+                              "run `git submodule update --init`");
+    while (!fp.empty() && (fp.back() == '\n' || fp.back() == '\r' || fp.back() == ' ')) fp.pop_back();
+    const std::string data = ReadFile(std::string(HASHSIG_OFFICIAL_VECTORS_DIR) + "/" + name + ".csv",
+                                      "run `make official-vectors`");
+    const auto* bytes = reinterpret_cast<const std::uint8_t*>(data.data());
+    const std::string digest = ToHex(hash::Sha256({ByteSpan(bytes, data.size())}));
+    if (digest != fp) {
+        AbortWith(name + ".csv has sha256 " + digest + ", BIP fingerprint " + fp +
+                  " (run `make official-vectors`)");
+    }
+    auto rows = ParseCsv(data);
+    if (rows.size() < 2) AbortWith(name + ".csv has no data rows");
+    if (rows.front() != header) AbortWith(name + ".csv has an unexpected header row");
+    for (const auto& r : rows) {
+        if (r.size() != header.size()) AbortWith(name + ".csv has a row of the wrong width");
+    }
+    rows.erase(rows.begin());
+    return rows;
 }
 
 const UniValue& Field(const UniValue& c, const std::string& key)

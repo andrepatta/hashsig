@@ -38,6 +38,14 @@ endif()
 set(HASHSIG_TEST_VECTORS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../test-vectors"
     CACHE PATH "Directory holding the cross-language test-vector JSON files")
 
+# The SHRINCS BIP's own vectors: the fingerprints committed in the
+# third_party/shrincs-bip submodule, and the CSV files `make
+# official-vectors` generates from it.
+set(HASHSIG_BIP_VECTORS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/shrincs-bip/vectors"
+    CACHE PATH "Directory holding the SHRINCS BIP vector fingerprints (*.csv.fp)")
+set(HASHSIG_OFFICIAL_VECTORS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../test-vectors/official/vectors"
+    CACHE PATH "Directory holding the generated SHRINCS BIP vector CSV files")
+
 # ---------------------------------------------------------------------------
 # Vendored Bitcoin Core SHA-256 and HMAC-SHA256. The portable transform is
 # always built; the x86 SHA-NI or ARMv8 SHA2 transform is added when the

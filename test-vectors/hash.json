@@ -1,7 +1,7 @@
 {
  "primitive": "hash",
  "description": "base_2b, ADRS serialization, tweakable hashes, PRFs, HMAC and message digests.",
- "source": "SHRINCS BIP draft v0.2.0 (bitcoin/bips#2407, head 7bfbd444c4dd), reference implementation bip-XXXX/impl/shrincs.py",
+ "source": "SHRINCS BIP draft v0.2.0 (SHRINCS/shrincs-bip at 9a04e765197b), reference implementation impl/shrincs.py",
  "cases": [
   {
    "name": "base_2b/0",

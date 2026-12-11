@@ -6,12 +6,14 @@ on:
     paths:
       - 'go/**'
       - 'test-vectors/**'
+      - 'third_party/shrincs-bip'
       - '.github/workflows/go.yml'
       - 'Makefile'
   pull_request:
     paths:
       - 'go/**'
       - 'test-vectors/**'
+      - 'third_party/shrincs-bip'
       - '.github/workflows/go.yml'
       - 'Makefile'
 
@@ -33,12 +35,24 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true
 
       - uses: actions/setup-go@v5
         with:
           go-version-file: go/go.mod
           # No go.sum (no third-party deps). Add cache-dependency-path:
           # go/go.sum when deps are introduced.
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      # The SHRINCS BIP's own vectors, generated from the submodule and
+      # checked against the fingerprints committed upstream.
+      - name: make official-vectors
+        working-directory: ${{ github.workspace }}
+        run: make official-vectors
 
       - name: go build
         run: go build ./...
@@ -47,7 +61,8 @@ jobs:
         run: go vet ./...
 
       # `go test -race` is stronger than `make check` (which omits -race)
-      # and checks the Go implementation against every committed KAT.
+      # and checks the Go implementation against every committed KAT and
+      # every BIP vector.
       - name: go test -race
         run: go test -race ./...
 
@@ -60,6 +75,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true
 
       - uses: actions/setup-python@v5
         with:

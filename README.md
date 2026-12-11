@@ -10,7 +10,10 @@
 Go and C++ implementations of **SHRINCS**, the compact hash-based
 post-quantum signature scheme specified by the SHRINCS BIP draft
 ([bitcoin/bips#2407](https://github.com/bitcoin/bips/pull/2407), version
-0.2.0).
+0.2.0). The BIP repository,
+[SHRINCS/shrincs-bip](https://github.com/SHRINCS/shrincs-bip), is a git
+submodule at `third_party/shrincs-bip`; clone with
+`git clone --recurse-submodules`, or run `git submodule update --init`.
 
 SHRINCS combines two components under one 48-byte public key
 `pk_seed ‖ sl_root ‖ sf_root`:
@@ -179,7 +182,7 @@ signatures forge. `StatefulKey` implements the BIP's requirements
 
 A filesystem is not rollback-resistant: restoring an old copy of a state
 file reintroduces used counters. Never back up, copy or share state. See
-`spec/bip-shrincs/bip-XXXX/docs/state.md` for storage guidance.
+`third_party/shrincs-bip/docs/state.md` for storage guidance.
 
 ## Fault protection
 
@@ -211,8 +214,15 @@ generation and verification are unchanged.
 
 `test-vectors/*.json` is the cross-language conformance contract. Every
 expected value is computed by the BIP's reference implementation
-(`test-vectors/reference/shrincs.py`, unmodified from the BIP) through
+(`third_party/shrincs-bip/impl/shrincs.py`) through
 `test-vectors/gen/gen_vectors.py`. The Go and C++ tests check every case.
+
+The Go and C++ tests also check the BIP's own vectors: key generation and
+valid signatures (and every further vector file the BIP publishes). The BIP
+repository commits only their SHA-256 fingerprints, so
+`make official-vectors` runs its generator, unmodified, into
+`test-vectors/official/` (not tracked), and the tests check each file
+against its upstream fingerprint before using it.
 
 | File              | Coverage                                                                 |
 |-------------------|--------------------------------------------------------------------------|
@@ -231,8 +241,9 @@ states for key generation (UXMSS 31/255, BXMSS 5/8/10/12) and stateful
 verification (255 minimum, 509 maximum), and pin the same state-file bytes.
 
 ```sh
-make vectors   # regenerate the JSON from the reference implementation (needs python3)
-make check     # run the Go and C++ tests against the committed vectors
+make vectors           # regenerate the JSON from the reference implementation (needs python3)
+make official-vectors  # generate the BIP's own vectors (needs python3; make test runs it)
+make check             # run the Go and C++ tests against all vectors
 ```
 
 The generator is deterministic; CI regenerates the vectors and fails on
@@ -296,8 +307,9 @@ project.
 
 ## References
 
-- **SHRINCS BIP draft:** <https://github.com/bitcoin/bips/pull/2407>
-  (vendored in `spec/bip-shrincs/`).
+- **SHRINCS BIP draft:** <https://github.com/bitcoin/bips/pull/2407>;
+  its repository <https://github.com/SHRINCS/shrincs-bip> is the
+  `third_party/shrincs-bip` submodule.
 - **Mailing-list discussion:** <https://groups.google.com/g/bitcoindev/c/HbVboXIFiG8>
 - **FIPS 205 (SLH-DSA):** <https://csrc.nist.gov/pubs/fips/205/final>
 - **Background paper:** Kudinov & Nick, *Hash-based Signature Schemes for
@@ -305,6 +317,6 @@ project.
 
 ## License
 
-MIT — see `LICENSE`. The vendored BIP text and reference implementation
-are licensed CC0-1.0 OR MIT; the vendored Bitcoin Core and UniValue code
-is MIT.
+MIT — see `LICENSE`. The BIP text and reference implementation (the
+`third_party/shrincs-bip` submodule) are licensed CC0-1.0 OR MIT; the
+vendored Bitcoin Core and UniValue code is MIT.

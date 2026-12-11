@@ -6,12 +6,14 @@ on:
     paths:
       - 'cpp/**'
       - 'test-vectors/**'
+      - 'third_party/shrincs-bip'
       - '.github/workflows/cpp.yml'
       - 'Makefile'
   pull_request:
     paths:
       - 'cpp/**'
       - 'test-vectors/**'
+      - 'third_party/shrincs-bip'
       - '.github/workflows/cpp.yml'
       - 'Makefile'
 
@@ -25,7 +27,7 @@ permissions:
 
 jobs:
   test:
-    # Every committed vector, byte for byte, with GCC and Clang, with and
+    # Every committed vector and every BIP vector, byte for byte, with GCC and Clang, with and
     # without leaf-parallel threads and hardware SHA-256, on x86-64 and on
     # ARM64 (where the ARMv8 SHA2 transform is used). Warnings are errors.
     name: ${{ matrix.os }} / ${{ matrix.compiler }} / threads ${{ matrix.threads }} / sha256 hw ${{ matrix.sha256_hw }}
@@ -48,6 +50,17 @@ jobs:
             sha256_hw: ON
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      # The SHRINCS BIP's own vectors, generated from the submodule and
+      # checked against the fingerprints committed upstream.
+      - name: make official-vectors
+        run: make official-vectors
 
       - name: configure
         run: >
@@ -82,6 +95,17 @@ jobs:
             flags: -DCMAKE_CXX_FLAGS=-fsanitize=thread -DCMAKE_EXE_LINKER_FLAGS=-fsanitize=thread
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      # The SHRINCS BIP's own vectors, generated from the submodule and
+      # checked against the fingerprints committed upstream.
+      - name: make official-vectors
+        run: make official-vectors
 
       - name: configure
         run: >
