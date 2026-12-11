@@ -1,23 +1,23 @@
 # Contributing
 
-Thanks for considering a contribution. hashsig is a byte-exact port of
-research-grade, **unaudited** cryptography. The rules below exist because
-the cost of a silent divergence between this library and the upstream
-reference is very high — it breaks cross-implementation compatibility and
-can be undetectable in regular use.
+Thanks for considering a contribution. hashsig implements research-grade,
+**unaudited** cryptography to a written specification. The rules below
+exist because the cost of a silent divergence between this library and the
+specification is very high — it breaks cross-implementation compatibility
+and can be undetectable in regular use.
 
 ## Ground rules
 
-1. **This is a port, not a rewrite.** Do not "clean up" crypto logic, rename
-   domain-separation tags, change endianness, swap hash functions, add early
-   returns, or refactor what looks like dead code. If the upstream does
-   `SHA-256(0x00 || x || y)`, the port does the exact same thing in the
-   exact same order. Cryptographic compatibility across implementations
-   requires bit-identical output.
-2. **Tests travel with code.** When you port a source file, port its test
-   file in the same commit. Tests must pass before you move on. If a test
-   relied on upstream internals, translate the fixture — never weaken the
-   assertion or delete the test.
+1. **The SHRINCS BIP is the specification.** Every algorithm, constant,
+   address layout and byte order follows the BIP draft vendored in
+   `spec/bip-shrincs/`, and its reference implementation
+   (`test-vectors/reference/shrincs.py`). Do not "clean up" crypto logic,
+   change domain separation, endianness or hash functions, or add early
+   returns unless the change brings the code into agreement with the BIP.
+   A behavior the BIP does not prescribe is a discussion, not a commit.
+2. **Tests travel with code.** A change to an algorithm comes with its
+   tests in the same commit. Never weaken an assertion or delete a test to
+   make a change pass.
 3. **UNAUDITED banner stays loud.** Every package's `doc.go` begins with
    the banner block. Every README has it at the top. Do not soften the
    wording, do not move it below the fold, do not remove it "because the
@@ -32,65 +32,52 @@ can be undetectable in regular use.
    // (e.g. state reuse across devices) is catastrophic and silent.
    ```
 
-4. **SHRINCS state safety is API-level, not runtime.** `StatefulKey` and
-   `RestoredKey` are distinct Go types. Signing with a `RestoredKey` always
-   takes the stateless path — there is no runtime `state ≠ LOST` check that
-   a caller can bypass. This is stricter than the paper and intentional.
-   Do not collapse the types.
-5. **No silent dependency additions.** Primitives depend only on the Go
-   stdlib plus `golang.org/x/crypto` where a needed hash (KMAC, cSHAKE,
-   SHA-3) is missing from the stdlib. Any other third-party crypto
-   dependency is a discussion, not a commit.
+4. **State safety is enforced by the API.** `StatefulKey` and
+   `RestoredKey` are distinct Go types; a `RestoredKey` has no stateful
+   path. `StatefulKey` persists the next counter before signing,
+   `NewStatefulKey` refuses existing state and `OpenStatefulKey` refuses
+   missing state. Do not weaken any of these.
+5. **No silent dependency additions.** The Go module depends only on the
+   standard library. Any third-party dependency is a discussion, not a
+   commit.
 6. **No `math/rand` in non-test code.** `crypto/rand` only. In tests, a
    deterministic seeded reader named `deterministicReader` with an
    explanatory comment is acceptable.
-7. **No struct-field reordering in serialized types.** Wire format is
-   consensus-adjacent; downstream users will interop across versions.
+7. **No field reordering in serialized types.** Key, signature and state
+   layouts are wire formats.
 
-## Port workflow
+## Implementation workflow
 
-For each primitive (example: `xmss`):
+For each change to an algorithm:
 
-1. Copy the source and its test file into `go/<primitive>/`.
-2. Rewrite the package declaration to match the new directory
-   (`package hashsig` → `package xmss`).
-3. Rewrite cross-package imports to sibling
-   `github.com/andrepatta/hashsig/go/<sibling>` imports or
-   `github.com/andrepatta/hashsig/go/internal/hash`. Anything that points
-   into non-primitive code (block/tx hashing, script interpreter, address
-   encoding, transaction layer) does **not** belong here — stop and
-   reconsider the port boundary.
-4. `cd go && go build ./<primitive>/...` and fix compile errors
-   **mechanically** — never by changing crypto logic.
-5. `cd go && go test ./<primitive>/...` — every test must pass. A failing
-   test means the port is wrong; do not skip it.
-6. Add `go/<primitive>/doc.go` with: paper section reference, parameter
-   set, UNAUDITED banner block.
+1. Read the BIP section and the matching function in
+   `test-vectors/reference/shrincs.py`.
+2. Implement it in the package named after the BIP section
+   (`go/<package>/`), keeping the BIP's argument order and naming visible
+   in the code and doc comments.
+3. Make sure the test vectors exercise it; extend
+   `test-vectors/gen/gen_vectors.py` and run `make vectors` if they do not.
+4. `make test` — every vector must match byte for byte.
+5. Keep the package's `doc.go` banner and BIP section reference current.
 
 ## Test vectors
 
-`test-vectors/*.json` is the cross-implementation contract. It is **not**
-a place to paper over a failing port.
+`test-vectors/*.json` is the cross-implementation contract, generated by
+the BIP's reference implementation (see `test-vectors/README.md`).
 
-- `make vectors` regenerates vectors from the current Go implementation.
-- `make check` runs the Go tests against the committed vectors
-  (catches drift).
-- Never regenerate vectors to make a failing test pass. If `make check`
-  disagrees with `make vectors` after regeneration, something
-  non-deterministic has leaked in. Find it and fix it.
-- Regenerating vectors is a separate PR from code changes.
+- `make vectors` regenerates the vectors (requires `python3`).
+- `make check` runs the Go tests against the committed vectors.
+- Never edit or regenerate vectors to make a failing implementation pass:
+  the reference implementation is the specification.
+- A vector diff is a wire-format change and must be reviewed as one.
 
 ## When to stop and open an issue
 
-- You find what looks like a bug in a primitive. **Do not fix it
-  locally.** Port faithfully, add a `TODO(hashsig-review)` comment, and
-  flag it in the tracker.
-- The paper's pseudocode and the source implementation disagree.
+- The BIP text and its reference implementation disagree.
+- The BIP is silent on a behavior you need to choose.
 - You need a new third-party dependency.
 - A test is flaky. Flakiness in crypto code = undefined behaviour.
-- You cannot find the source of a constant (especially a
-  domain-separation tag or parameter length).
-- `make check` disagrees with `make vectors` after regeneration.
+- `make vectors` produces different output on two consecutive runs.
 
 ## License
 
