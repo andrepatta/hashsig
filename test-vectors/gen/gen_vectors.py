@@ -14,6 +14,7 @@ OUTPUT_DIR defaults to test-vectors/. The script is deterministic: every
 seed, message and randomizer is derived from a fixed label with SHA-256.
 """
 
+import contextlib
 import hashlib
 import json
 import os
@@ -52,6 +53,19 @@ def det(label: str, n: int) -> bytes:
 
 def hx(b) -> str:
     return bytes(b).hex()
+
+
+@contextlib.contextmanager
+def patched(name, replacement):
+    """Temporarily replace a reference-implementation function, the way the
+    BIP repository's own tests and vector generator do, to produce
+    signatures an honest signer never emits."""
+    original = getattr(s, name)
+    setattr(s, name, replacement)
+    try:
+        yield
+    finally:
+        setattr(s, name, original)
 
 
 def write(out_dir, name, primitive, description, cases):
@@ -115,6 +129,57 @@ def gen_hash():
         cases.append({"name": f"base_2b/{i}", "kind": "base_2b", "x": hx(x),
                       "b": b, "out_len": out_len,
                       "expected": s.base_2b(x, b, out_len)})
+
+    # The BIP repository's base_2b unit-test table (tests/unit/test_base2b.py):
+    # leading-bit selection, zero padding of short inputs, single bytes at
+    # b > 8, byte-aligned widths, and widths that straddle byte boundaries.
+    # The reference implementation must reproduce each listed result.
+    for label, xhex, b, out_len, want in [
+        ("all_ones", "ff", 3, 2, [7, 7]),
+        ("low_bits_zero", "f8", 3, 2, [7, 6]),
+        ("leading_zeros", "01", 1, 3, [0, 0, 0]),
+        ("empty_input", "", 4, 4, [0, 0, 0, 0]),
+        ("high_bit_set", "80", 4, 4, [8, 0, 0, 0]),
+        ("01_b32", "01", 32, 1, [0x01000000]),
+        ("ab_b16", "ab", 16, 2, [0xab00, 0]),
+        ("ff_b16", "ff", 16, 1, [0xff00]),
+        ("nibbles_ff00", "ff00", 4, 8, [15, 15, 0, 0, 0, 0, 0, 0]),
+        ("nibbles_8040", "8040", 4, 5, [8, 0, 4, 0, 0]),
+        ("one_word", "070b", 16, 1, [1803]),
+        ("one_triplet", "deadbe", 24, 1, [0xdeadbe]),
+        ("one_dword", "deadbeef", 32, 1, [0xdeadbeef]),
+        ("two_dwords", "b53ecd71a846e29f", 32, 2, [0xb53ecd71, 0xa846e29f]),
+        ("three_dwords", "b53ecd71a846e29f5c0df360", 32, 3, [0xb53ecd71, 0xa846e29f, 0x5c0df360]),
+        ("four_triplets", "b53ecd71a846e29f5c0df360", 24, 4, [0xb53ecd, 0x71a846, 0xe29f5c, 0xdf360]),
+        ("eight_bytes_b24", "b53ecd71a846e29f", 24, 3, [0xb53ecd, 0x71a846, 0xe29f00]),
+        ("five_bytes_b16", "b53ecd71a8", 16, 3, [0xb53e, 0xcd71, 0xa800]),
+        ("six_bytes_b16", "b53ecd71a846", 16, 4, [0xb53e, 0xcd71, 0xa846, 0]),
+        ("short_b5", "80", 5, 5, [16, 0, 0, 0, 0]),
+        ("short_b11", "b53ecd", 11, 4, [0x5a9, 0x7b3, 0x200, 0]),
+        ("33_bits_b11", "b53ecd71", 11, 3, [0x5a9, 0x7b3, 0x2e2]),
+        ("short_b13", "deadbeef", 13, 5, [0x1bd5, 0x16fb, 0x1780, 0, 0]),
+        ("short_b17", "b53ecd71", 17, 4, [0x16a7d, 0x135c4, 0, 0]),
+        ("short_b18", "abcd", 18, 3, [0x2af34, 0, 0]),
+        ("short_b19", "b53ecd", 19, 5, [0x5a9f6, 0x34000, 0, 0, 0]),
+        ("short_b20", "ff", 20, 3, [0xff000, 0, 0]),
+        ("short_b21", "deadbeef", 21, 4, [0x1bd5b7, 0x1bbc00, 0, 0]),
+        ("short_b23", "b53ecd71a8", 23, 4, [0x5a9f66, 0x5c6a00, 0, 0]),
+        ("all_ones_b23", "ffffffffffffffff", 23, 4, [0x7fffff, 0x7fffff, 0x7fffe0, 0]),
+        ("exact_b18", "b53ecd71a846e29f5c", 18, 4, [0x2d4fb, 0xd71a, 0x211b8, 0x29f5c]),
+        ("exact_b22", "b53ecd71a846e29f5c0df3", 22, 4, [0x2d4fb3, 0x171a84, 0x1b8a7d, 0x1c0df3]),
+        ("exact_b20", "b53ecd71a846e29f5c0d", 20, 4, [0xb53ec, 0xd71a8, 0x46e29, 0xf5c0d]),
+        ("long_b17", "b53ecd71a846e29f5c0d", 17, 3, [0x16a7d, 0x135c6, 0x14237]),
+        ("long_b21", "b53ecd71a846e29f5c0df360", 21, 4, [0x16a7d9, 0x15c6a1, 0x3714f, 0x15c0df]),
+        ("long_b23", "b53ecd71a846e29f5c0df360", 23, 3, [0x5a9f66, 0x5c6a11, 0x5c53eb]),
+        ("long_b13", "b53ecd71a846e29f5c0d", 13, 6, [0x16a7, 0x1b35, 0x18d4, 0x46e, 0x53e, 0x1703]),
+        ("all_ones_b5", "ffffffff", 5, 6, [0x1f] * 6),
+        ("long_b5", "b53ecd71a846e29f", 5, 6, [0x16, 0x14, 0x1f, 0xc, 0x1a, 0x1c]),
+    ]:
+        x = bytes.fromhex(xhex)
+        got = s.base_2b(x, b, out_len)
+        assert got == want, (label, got, want)
+        cases.append({"name": f"base_2b/table/{label}", "kind": "base_2b", "x": xhex,
+                      "b": b, "out_len": out_len, "expected": got})
 
     # ADRS serialization for every address type.
     h, idx = 0xA5, 0x0102030405060708
@@ -415,6 +480,21 @@ def gen_shrincs():
         cases.append({"name": f"keygen/{shape}/{depth}", "kind": "keygen", "seed": hx(seed),
                       "sf_structure": hx(bytes([shape, depth])), "seckey": hx(sk),
                       "pubkey": hx(pk), "error": None})
+    # One seed under four structures. The stateless half of the key
+    # (pk_seed, sl_root) is shared; the stateful root differs, including
+    # between UXMSS and BXMSS of depth 1, whose leaves sit at the same
+    # positions and differ only by the tree shape in the WOTS+C PRF address.
+    shared_seed = det("shrincs/seed/shared", 48)
+    for shape, depth in [(0, 1), (1, 1), (0, 3), (1, 3)]:
+        sk, pk = s.shrincs_keygen(shared_seed, bytes([shape, depth]))
+        keys[("shared", shape, depth)] = (shared_seed, sk, pk)
+        cases.append({"name": f"keygen/shared_seed/{shape}/{depth}", "kind": "keygen",
+                      "seed": hx(shared_seed), "sf_structure": hx(bytes([shape, depth])),
+                      "seckey": hx(sk), "pubkey": hx(pk), "error": None})
+    shared_pks = [keys[("shared", sh, d)][2] for sh, d in [(0, 1), (1, 1), (0, 3), (1, 3)]]
+    assert len({pk[:32] for pk in shared_pks}) == 1
+    assert len({pk[32:] for pk in shared_pks}) == len(shared_pks)
+
     for shape, depth in [(2, 5), (255, 1), (0, 0), (1, 0), (1, 65), (1, 255)]:
         seed = det("shrincs/seed/invalid", 48)
         r = s.shrincs_keygen(seed, bytes([shape, depth]))
@@ -480,6 +560,27 @@ def gen_shrincs():
     # Stateless signatures: deterministic, hedged, with a context.
     sigs[("b3", "sl")] = sign_case("sign/bxmss3/stateless_det", (1, 3), msg32, b"", None, None)
     sign_case("sign/bxmss3/stateless_hedged", (1, 3), msg32, ctx_tx, None, det("shrincs/opt_sl", 16))
+    # Deep UXMSS leaves on both sides of the 64-bit index boundary
+    # (FXMSS_INDEX_BITS): the leaf index grows to 8 bytes and stops growing.
+    for ctr in (63, 64, 127, 128):
+        sign_case(f"sign/uxmss255/ctr{ctr}", (0, 255), msg32, b"", ctr, None)
+    # A 1 KiB message on the stateless path.
+    msg_1k = det("shrincs/msg_1k", 1024)
+    sigs[("b3", "sl_1k")] = sign_case("sign/bxmss3/stateless_1k_msg", (1, 3), msg_1k, b"", None, None)
+    sigs[("u5", "sf_1k")] = sign_case("sign/uxmss5/ctr3_1k_msg", (0, 5), msg_1k, b"", 3, None)
+
+    # A secret key whose embedded FXMSS structure is invalid is refused on
+    # both paths, before any signing.
+    _, sk_u5, pk_u5_ = keys[(0, 5)]
+    for shape, depth in [(2, 3), (255, 3), (1, 65), (0, 0), (1, 0)]:
+        bad_sk = sk_u5[:64] + bytes([shape, depth]) + sk_u5[66:]
+        for path, ctr in (("sf", 0), ("sl", None)):
+            r = s.shrincs_sign(msg32, b"", bad_sk, ctr, None)
+            assert isinstance(r, s.Err) and type(r.error).__name__ == "InvalidFxmssStructure"
+            cases.append({"name": f"sign/invalid_sk_structure/{shape}/{depth}/{path}", "kind": "sign",
+                          "seckey": hx(bad_sk), "pubkey": hx(pk_u5_), "message": hx(msg32),
+                          "ctx": "", "state_ctr": ctr, "opt_rand": None, "signature": None,
+                          "error": "InvalidFxmssStructure"})
 
     # Verification, positive and negative. Every expected result is the
     # reference implementation's own answer.
@@ -548,6 +649,65 @@ def gen_shrincs():
     # A signature under one key must not verify under another.
     verify_case("verify/cross_key", msg32, sigs[("b3", 5)], ctx_tx, pk_u5)
     verify_case("verify/sf/bxmss3/ctr5", msg32, sigs[("b3", 5)], ctx_tx, pk_b3)
+
+    def verify_expect(name, msg, sig, ctx, pk, want):
+        assert s.shrincs_verify(msg, sig, ctx, pk) is want, name
+        verify_case(name, msg, sig, ctx, pk)
+
+    # 1 KiB messages: one flipped bit at either end is rejected.
+    sl_1k, sf_1k = sigs[("b3", "sl_1k")], sigs[("u5", "sf_1k")]
+    verify_expect("verify/sl/1k_msg", msg_1k, sl_1k, b"", pk_b3, True)
+    verify_expect("verify/sl/1k_msg_flip_last", flip(msg_1k, 1023), sl_1k, b"", pk_b3, False)
+    verify_expect("verify/sf/1k_msg_flip_first", flip(msg_1k, 0), sf_1k, b"", pk_u5, False)
+
+    # Keys from one seed share pk_seed and sl_root. Each signature binds the
+    # full public key, so neither path verifies under the sibling key.
+    _, sk_su3, pk_su3 = keys[("shared", 0, 3)]
+    _, sk_sb3, pk_sb3 = keys[("shared", 1, 3)]
+    sl_su3 = s.shrincs_sign(msg32, b"", sk_su3, None, None)
+    sf_su3 = s.shrincs_sign(msg32, b"", sk_su3, 0, None)
+    verify_expect("verify/sl/shared_seed/own_key", msg32, sl_su3, b"", pk_su3, True)
+    verify_expect("verify/sl/shared_seed/sibling_key", msg32, sl_su3, b"", pk_sb3, False)
+    verify_expect("verify/sf/shared_seed/own_key", msg32, sf_su3, b"", pk_su3, True)
+    verify_expect("verify/sf/shared_seed/sibling_key", msg32, sf_su3, b"", pk_sb3, False)
+
+    # The verifier accepts any grinding counter whose digest mapping has the
+    # constant sum, not only the lowest one an honest signer finds.
+    lowest_grind = s.wots_c_grind_to_constant_sum
+
+    def grind_second_lowest(pk_seed, digest, node_height, node_index):
+        lowest = lowest_grind(pk_seed, digest, node_height, node_index)
+        assert not isinstance(lowest, s.Err)
+        for counter in range(lowest[0] + 1, 2**16):
+            idx = s.wots_c_map_digest(pk_seed, digest, node_height, node_index, counter)
+            if idx is not None:
+                return counter, idx
+        return s.Err(s.WotsCGrindExhausted())
+
+    for name, key, ctx, ctr in (("uxmss5/ctr2", (0, 5), b"", 2), ("bxmss3/ctr5", (1, 3), ctx_tx, 5)):
+        _, sk_k, pk_k = keys[key]
+        with patched("wots_c_grind_to_constant_sum", grind_second_lowest):
+            alt = s.shrincs_sign(msg32, ctx, sk_k, ctr, None)
+        assert not isinstance(alt, s.Err) and alt != s.shrincs_sign(msg32, ctx, sk_k, ctr, None)
+        verify_expect(f"verify/sf/{name}/non_minimal_counter", msg32, alt, ctx, pk_k, True)
+
+    # A WOTS+C signature whose chains match the index set of its counter,
+    # but whose index set does not have the constant sum. Only the verifier's
+    # constant-sum check rejects it.
+    def grind_wrong_sum(pk_seed, digest, node_height, node_index):
+        for counter in range(2**16):
+            hashed = s.H_grind(pk_seed, s.WotsCGrind(node_height, node_index), digest, counter)
+            idx = s.base_2b(hashed, s.WOTS_C_CHAIN_BITS, s.WOTS_C_CHAIN_COUNT)
+            if sum(idx) != s.WOTS_C_CONSTANT_SUM:
+                return counter, idx
+        return s.Err(s.WotsCGrindExhausted())
+
+    for name, key, ctx, ctr in (("uxmss5/ctr2", (0, 5), b"", 2), ("uxmss255/ctr254", (0, 255), ctx_tx, 254)):
+        _, sk_k, pk_k = keys[key]
+        with patched("wots_c_grind_to_constant_sum", grind_wrong_sum):
+            bad = s.shrincs_sign(msg32, ctx, sk_k, ctr, None)
+        assert not isinstance(bad, s.Err)
+        verify_expect(f"verify/sf/{name}/non_constant_sum", msg32, bad, ctx, pk_k, False)
     return cases
 
 

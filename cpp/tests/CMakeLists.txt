@@ -12,7 +12,7 @@ target_compile_definitions(hashsig_test_main PRIVATE
 
 find_package(Threads REQUIRED)
 
-foreach(name hash_test wots_test tree_test shrincs_test key_test state_test fault_test sha256_test official_test)
+foreach(name hash_test wots_test tree_test shrincs_test key_test state_test fault_test sha256_test official_test robustness_test)
     add_executable(${name} ${name}.cpp)
     target_link_libraries(${name} PRIVATE hashsig_test_main Threads::Threads)
     target_compile_options(${name} PRIVATE -Wall -Wextra)

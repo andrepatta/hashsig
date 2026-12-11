@@ -227,18 +227,25 @@ against its upstream fingerprint before using it.
 | File              | Coverage                                                                 |
 |-------------------|--------------------------------------------------------------------------|
 | `constants.json`  | Every parameter, derived constant and ADRS type value                    |
-| `hash.json`       | `base_2b`, ADRS layouts, F/H/T_sl/T_sf/T_k/H_grind/PRF, HMAC, PRF_msg_*, H_msg_* |
+| `hash.json`       | `base_2b` (including the BIP repository's unit-test table), ADRS layouts, F/H/T_sl/T_sf/T_k/H_grind/PRF, HMAC, PRF_msg_*, H_msg_* |
 | `wotstw.json`     | Message-to-index mapping (including the BIP's worked example), chains, sign/verify |
 | `wotsc.json`      | Digest mapping, grinding, sign/verify, rejected counters                 |
 | `xmss.json`       | Hypertree XMSS nodes, signatures, roots                                  |
 | `fxmss.json`      | UXMSS and BXMSS roots, every leaf's signature, deep and wide node indexes |
 | `fors.json`       | FORS secrets, nodes, signatures, public keys                             |
 | `slhdsa.json`     | Message digest split, deterministic and hedged signatures with context   |
-| `shrincs.json`    | Key generation (valid and rejected structures), leaf selection, stateful and stateless signatures, and verification of valid and tampered signatures |
+| `shrincs.json`    | Key generation (valid and rejected structures, one seed under several structures), leaf selection, stateful and stateless signatures (deep UXMSS leaves, 1 KiB messages, secret keys with an invalid structure), and verification of valid and tampered signatures, including a valid non-minimal grinding counter, a WOTS+C index set without the constant sum, and signatures presented under a sibling key from the same seed |
 
 Both test suites additionally check the SHA-256 compression counts the BIP
 states for key generation (UXMSS 31/255, BXMSS 5/8/10/12) and stateful
 verification (255 minimum, 509 maximum), and pin the same state-file bytes.
+Robustness tests (`go/shrincs/robustness_test.go`,
+`cpp/tests/robustness_test.cpp`) check that no truncation, extension,
+indicator byte, bit flip, random blob, malformed public key or over-long
+context makes a genuine signature verify, and that leaf selection never
+maps two counters to one leaf. `FuzzVerify` extends the Verify checks
+under Go's fuzzer:
+`cd go && go test -run '^$' -fuzz=FuzzVerify ./shrincs/ -fuzztime=60s`.
 
 ```sh
 make vectors           # regenerate the JSON from the reference implementation (needs python3)
