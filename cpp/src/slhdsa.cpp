@@ -46,8 +46,8 @@ MessageDigest DigestMessage(ByteSpan r, ByteSpan pk_seed, ByteSpan sl_root, Byte
     return out;
 }
 
-Bytes HypertreeSign(const hash::Ctx& c, ByteSpan msg, ByteSpan sk_seed, std::uint64_t tree_index,
-                    std::uint32_t leaf_index)
+Result<Bytes> HypertreeSign(const hash::Ctx& c, ByteSpan msg, ByteSpan sk_seed, std::uint64_t tree_index,
+                            std::uint32_t leaf_index, ByteSpan sl_root)
 {
     HASHSIG_REQUIRE(tree_index < (std::uint64_t{1} << SPHX_TREE_INDEX_BITS) && leaf_index <= LEAF_MASK,
                     "slhdsa: hypertree position out of range");
@@ -57,7 +57,14 @@ Bytes HypertreeSign(const hash::Ctx& c, ByteSpan msg, ByteSpan sk_seed, std::uin
     HASHSIG_REQUIRE(msg.size() == N, "slhdsa: hypertree message must be 16 bytes");
     std::memcpy(m.data(), msg.data(), N);
     for (std::size_t j = 0; j < SPHX_LAYER_COUNT; ++j) {
-        auto [layer_sig, root] = xmss::SignWithRoot(c, m, sk_seed, leaf_index, static_cast<std::uint8_t>(j), tree_index);
+        const auto layer = static_cast<std::uint8_t>(j);
+        auto [layer_sig, root] = xmss::SignWithRoot(c, m, sk_seed, leaf_index, layer, tree_index);
+        if (j < SPHX_LAYER_COUNT - 1) {
+            const hash::Node again = xmss::Node(c, sk_seed, 0, SPHX_XMSS_HEIGHT, layer, tree_index);
+            if (!ConstantTimeEqual(again, root)) return Error::FaultDetected;
+        } else if (!ConstantTimeEqual(root, sl_root)) {
+            return Error::FaultDetected;
+        }
         sig.insert(sig.end(), layer_sig.begin(), layer_sig.end());
         m = root;
         leaf_index = static_cast<std::uint32_t>(tree_index & LEAF_MASK);
@@ -98,8 +105,14 @@ Result<Bytes> Sign(ByteSpan msg, ByteSpan ctx, ByteSpan sk_seed, ByteSpan sk_prf
     const MessageDigest md = DigestMessage(r, pk_seed, sl_root, m);
     const Bytes fors_sig = fors::Sign(c, md.fors_digest, sk_seed, 0, md.tree_index, md.leaf_index);
     const hash::Node fors_pk = fors::PubkeyFromSig(c, fors_sig, md.fors_digest, 0, md.tree_index, md.leaf_index);
-    const Bytes ht_sig = HypertreeSign(c, fors_pk, sk_seed, md.tree_index, md.leaf_index);
-    return Concat({r, fors_sig, ht_sig});
+    if (!ConstantTimeEqual(fors::Pubkey(c, sk_seed, 0, md.tree_index, md.leaf_index), fors_pk)) {
+        return Error::FaultDetected;
+    }
+    auto ht_sig = HypertreeSign(c, fors_pk, sk_seed, md.tree_index, md.leaf_index, sl_root);
+    if (!ht_sig) return ht_sig.error();
+    Bytes out = Concat({r, fors_sig, ht_sig.value()});
+    if (!Verify(msg, out, ctx, pk_seed, sl_root)) return Error::FaultDetected;
+    return out;
 }
 
 bool Verify(ByteSpan msg, ByteSpan sig, ByteSpan ctx, ByteSpan pk_seed, ByteSpan sl_root)

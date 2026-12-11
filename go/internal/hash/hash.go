@@ -55,6 +55,9 @@ func (c *Ctx) tweak(adrs []byte, parts ...[]byte) Node {
 	h.Sum(sum[:0])
 	var out Node
 	copy(out[:], sum[:N])
+	if f := injector.Load(); f != nil {
+		(*f)(adrs, &out)
+	}
 	return out
 }
 
@@ -189,6 +192,22 @@ func countPlain(n int) {
 	if counting.Load() {
 		compressions.Add(blocks(n))
 	}
+}
+
+// FaultInjector is called with the address and output of every tweakable
+// hash and PRF evaluation, and may alter the output. Tests use it to
+// simulate computation faults; it is never set otherwise.
+type FaultInjector func(adrs []byte, out *Node)
+
+var injector atomic.Pointer[FaultInjector]
+
+// SetFaultInjector installs f, or removes the injector when f is nil.
+func SetFaultInjector(f FaultInjector) {
+	if f == nil {
+		injector.Store(nil)
+		return
+	}
+	injector.Store(&f)
 }
 
 // StartCounting resets the compression counter and enables it.

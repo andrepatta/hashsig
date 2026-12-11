@@ -25,6 +25,9 @@ enum class Error {
     ContextTooLong,
     // BIP WotsCGrindExhausted: no 16-bit WOTS+C counter yields the constant sum.
     WotsCGrindExhausted,
+    // A fault countermeasure found two computations of the same value
+    // disagreeing (BIP "Computation Faults"). No signature is returned.
+    FaultDetected,
     // An argument has the wrong length.
     InvalidArgument,
     // A secret key is not the output of key generation for the seed and

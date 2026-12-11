@@ -100,6 +100,7 @@ const char* ErrorName(Error e)
     case Error::InvalidFxmssStructure: return "InvalidFxmssStructure";
     case Error::ContextTooLong: return "ContextTooLong";
     case Error::WotsCGrindExhausted: return "WotsCGrindExhausted";
+    case Error::FaultDetected: return "FaultDetected";
     case Error::InvalidArgument: return "InvalidArgument";
     case Error::InvalidSecretKey: return "InvalidSecretKey";
     case Error::StateExists: return "StateExists";

@@ -181,6 +181,32 @@ A filesystem is not rollback-resistant: restoring an old copy of a state
 file reintroduces used counters. Never back up, copy or share state. See
 `spec/bip-shrincs/bip-XXXX/docs/state.md` for storage guidance.
 
+## Fault protection
+
+A computation fault during stateless signing (a glitch, a flipped bit) can
+make a WOTS-TW one-time key in the hypertree sign a wrong value; together
+with another signature by the same key, that enables forgeries. Such a
+faulty signature still verifies, so checking a signature after signing
+does not catch it (BIP "Computation Faults"). Both implementations
+therefore sign with these countermeasures, always on:
+
+| Signed value                                  | Checked against                                   |
+|-----------------------------------------------|---------------------------------------------------|
+| FORS public key (signed by the bottom layer)  | the same key rebuilt from the secret key          |
+| Roots of hypertree layers 0–3                 | each tree rebuilt independently from its leaves   |
+| Root of the top layer                         | `sl_root` cached in the secret key                |
+| The finished stateless or stateful signature  | verification against the cached public key        |
+
+On any mismatch `Sign` returns `ErrFaultDetected` (Go) or
+`Error::FaultDetected` (C++) and no signature. On the stateful path the
+state counter is then consumed: `StatefulKey` has already persisted it.
+Without faults the output is byte for byte the BIP's.
+
+The cost falls on stateless signing, which computes about 3.1 million
+SHA-256 compressions instead of 1.7 million (about 1.8 times the work).
+Stateful signing adds one verification, 255–509 compressions. Key
+generation and verification are unchanged.
+
 ## Test vectors
 
 `test-vectors/*.json` is the cross-language conformance contract. Every

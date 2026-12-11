@@ -41,9 +41,15 @@ hash::Node Root(const hash::Ctx& c, ByteSpan sk_seed);
 // H_msg_sl.
 MessageDigest DigestMessage(ByteSpan r, ByteSpan pk_seed, ByteSpan sl_root, ByteSpan msg);
 
-// HypertreeSign is hypertree_sign.
-Bytes HypertreeSign(const hash::Ctx& c, ByteSpan msg, ByteSpan sk_seed, std::uint64_t tree_index,
-                    std::uint32_t leaf_index);
+// HypertreeSign is hypertree_sign, with the fault countermeasure of BIP
+// "Computation Faults". Each XMSS root below the top layer is the message a
+// WOTS-TW key of the next layer signs; a faulty root would make that
+// one-time key sign a second value. HypertreeSign therefore builds every
+// such tree twice, independently, and compares the roots, and compares the
+// top-layer root with sl_root, the cached root from the secret key. It
+// returns Error::FaultDetected on any mismatch.
+Result<Bytes> HypertreeSign(const hash::Ctx& c, ByteSpan msg, ByteSpan sk_seed, std::uint64_t tree_index,
+                            std::uint32_t leaf_index, ByteSpan sl_root);
 
 // HypertreeVerify is hypertree_verify.
 bool HypertreeVerify(const hash::Ctx& c, ByteSpan msg, ByteSpan sig, std::uint64_t tree_index,
@@ -51,6 +57,13 @@ bool HypertreeVerify(const hash::Ctx& c, ByteSpan msg, ByteSpan sig, std::uint64
 
 // Sign is slh_dsa_sign. A missing opt_rand selects the deterministic
 // variant (pk_seed in its place). The seeds and root must be 16 bytes.
+//
+// Sign applies the fault countermeasures of BIP "Computation Faults": the
+// FORS public key, which the bottom-layer WOTS-TW key signs, is computed
+// both from the FORS signature and from the secret key; every hypertree
+// root is checked as described at HypertreeSign; and the finished
+// signature is verified. Any mismatch returns Error::FaultDetected and no
+// signature. Without faults the output is exactly slh_dsa_sign's.
 Result<Bytes> Sign(ByteSpan msg, ByteSpan ctx, ByteSpan sk_seed, ByteSpan sk_prf, ByteSpan pk_seed, ByteSpan sl_root,
                    const std::optional<OptRand>& opt_rand);
 

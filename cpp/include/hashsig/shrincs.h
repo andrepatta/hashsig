@@ -102,6 +102,13 @@ std::optional<LeafPosition> SfLeafSelect(Structure st, std::optional<std::uint64
 // absent for deterministic stateless signing or 16 bytes of fresh
 // randomness; the stateful path ignores it.
 //
+// Sign applies fault countermeasures (BIP "Computation Faults"): on the
+// stateless path those of slhdsa::Sign; on the stateful path it verifies
+// the signature against the public key in sk before returning it. A
+// detected fault returns Error::FaultDetected and no signature; on the
+// stateful path the state counter it was given counts as used. Without
+// faults the output is exactly shrincs_sign's.
+//
 // sk must be the output of Keygen; check imported keys with
 // ValidateSecretKey. Signing two different (msg, ctx) pairs with the same
 // state_ctr breaks the scheme: the caller must persist the next counter (or

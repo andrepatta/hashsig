@@ -85,6 +85,17 @@ Bytes Sign(const hash::Ctx& c, ByteSpan digest, ByteSpan sk_seed, std::uint8_t l
     return sig;
 }
 
+hash::Node Pubkey(const hash::Ctx& c, ByteSpan sk_seed, std::uint8_t layer, std::uint64_t tree,
+                  std::uint32_t keypair)
+{
+    std::array<std::uint8_t, SPHX_FORS_COUNT * N> roots;
+    for (std::uint32_t i = 0; i < SPHX_FORS_COUNT; ++i) {
+        const hash::Node r = Node(c, sk_seed, i, SPHX_FORS_HEIGHT, layer, tree, keypair);
+        std::memcpy(roots.data() + i * N, r.data(), N);
+    }
+    return c.Tk(hash::ForsRoots(layer, tree, keypair), roots);
+}
+
 hash::Node PubkeyFromSig(const hash::Ctx& c, ByteSpan sig, ByteSpan digest, std::uint8_t layer, std::uint64_t tree,
                          std::uint32_t keypair)
 {

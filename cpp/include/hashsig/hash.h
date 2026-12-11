@@ -93,6 +93,15 @@ Node PRFMsgSf(ByteSpan sk_prf, ByteSpan pk_seed, std::uint8_t leaf_height, std::
 // that accounting so tests can check the algorithm structure against those
 // figures.
 
+// FaultInjector is called with the address and output of every tweakable
+// hash and PRF evaluation, and may alter the output. Tests use it to
+// simulate computation faults; it is never set otherwise. It may be called
+// from several threads at once.
+using FaultInjector = void (*)(ByteSpan adrs, Node& out);
+
+// SetFaultInjector installs f, or removes the injector when f is null.
+void SetFaultInjector(FaultInjector f);
+
 // StartCounting resets the compression counter and enables it.
 void StartCounting();
 // StopCounting disables the compression counter and returns its value.

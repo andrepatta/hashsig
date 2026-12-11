@@ -48,7 +48,13 @@ and can be undetectable in regular use.
    explanatory comment is acceptable.
 7. **No field reordering in serialized types.** Key, signature and state
    layouts are wire formats, shared by the Go and C++ implementations.
-8. **The two implementations stay in step.** A behavior change lands in
+8. **Fault countermeasures stay on.** Signing computes every value a
+   one-time key signs twice and verifies its output before returning it
+   (BIP "Computation Faults"; see the README). Do not remove a check or
+   make it optional for speed. The fault-injection tests
+   (`go/shrincs/fault_test.go`, `cpp/tests/fault_test.cpp`) must keep
+   passing.
+9. **The two implementations stay in step.** A behavior change lands in
    Go and C++ together, with the same tests. Both must pass every vector.
 
 ## Implementation workflow

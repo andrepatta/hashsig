@@ -36,6 +36,13 @@ hash::Node Node(const hash::Ctx& c, ByteSpan sk_seed, std::uint32_t node_index, 
 Bytes Sign(const hash::Ctx& c, ByteSpan digest, ByteSpan sk_seed, std::uint8_t layer, std::uint64_t tree,
            std::uint32_t keypair);
 
+// Pubkey computes the FORS public key of the keypair from sk_seed, by
+// building all SPHX_FORS_COUNT trees. It equals PubkeyFromSig of every
+// valid signature by the keypair; slhdsa::Sign compares the two as a fault
+// countermeasure.
+hash::Node Pubkey(const hash::Ctx& c, ByteSpan sk_seed, std::uint8_t layer, std::uint64_t tree,
+                  std::uint32_t keypair);
+
 // PubkeyFromSig is fors_pubkey_from_sig. sig must be SIGNATURE_SIZE bytes.
 hash::Node PubkeyFromSig(const hash::Ctx& c, ByteSpan sig, ByteSpan digest, std::uint8_t layer, std::uint64_t tree,
                          std::uint32_t keypair);

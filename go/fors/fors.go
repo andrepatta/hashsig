@@ -83,6 +83,19 @@ func Sign(c *hash.Ctx, digest, skSeed []byte, layer uint8, tree uint64, keypair 
 	return sig
 }
 
+// Pubkey computes the FORS public key of the keypair from sk_seed, by
+// building all SPHX_FORS_COUNT trees. It equals PubkeyFromSig of every
+// valid signature by the keypair; slhdsa.Sign compares the two as a
+// fault countermeasure.
+func Pubkey(c *hash.Ctx, skSeed []byte, layer uint8, tree uint64, keypair uint32) hash.Node {
+	var roots [treeCount * hash.N]byte
+	for i := 0; i < treeCount; i++ {
+		r := Node(c, skSeed, uint32(i), treeHeight, layer, tree, keypair)
+		copy(roots[i*hash.N:], r[:])
+	}
+	return c.Tk(hash.ForsRoots(layer, tree, keypair), roots[:])
+}
+
 // PubkeyFromSig is fors_pubkey_from_sig. sig must be SignatureSize bytes.
 func PubkeyFromSig(c *hash.Ctx, sig, digest []byte, layer uint8, tree uint64, keypair uint32) hash.Node {
 	if len(sig) != SignatureSize {

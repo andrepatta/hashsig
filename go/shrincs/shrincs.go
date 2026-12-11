@@ -51,6 +51,11 @@ var (
 	ErrContextTooLong = errors.New("shrincs: context longer than 255 bytes")
 	// ErrGrindExhausted is WotsCGrindExhausted.
 	ErrGrindExhausted = wotsc.ErrGrindExhausted
+	// ErrFaultDetected reports that a fault countermeasure caught a
+	// computation fault (BIP "Computation Faults"). No signature is
+	// returned. On the stateful path the state counter it was given counts
+	// as used.
+	ErrFaultDetected = slhdsa.ErrFaultDetected
 	// ErrInvalidSecretKey reports a secret key that is not the output of
 	// Keygen for the seed and structure it contains.
 	ErrInvalidSecretKey = errors.New("shrincs: secret key does not match its seed")
@@ -190,6 +195,12 @@ func boundMessage(ctx, slRoot, msg []byte) []byte {
 // for deterministic stateless signing or 16 bytes of fresh randomness;
 // the stateful path ignores it.
 //
+// Sign applies fault countermeasures (BIP "Computation Faults"): on the
+// stateless path those of slhdsa.Sign; on the stateful path it verifies
+// the signature against the public key in sk before returning it. A
+// detected fault returns ErrFaultDetected and no signature. Without
+// faults the output is exactly shrincs_sign's.
+//
 // sk must be the output of Keygen; check imported keys with
 // ValidateSecretKey. Signing two different (msg, ctx) pairs with the same
 // stateCtr breaks the scheme. The caller must persist the next counter (or
@@ -236,7 +247,13 @@ func Sign(msg, ctx, sk []byte, stateCtr *uint64, optRand []byte) ([]byte, error)
 	out = append(out, leafHeight)
 	out = append(out, r[:]...)
 	out = append(out, idx[8-idxSize:]...)
-	return append(out, fsig...), nil
+	out = append(out, fsig...)
+	// A fault in the digest, the WOTS+C chains or the authentication path
+	// yields a signature that does not verify against the cached roots.
+	if !Verify(msg, out, ctx, PubkeyFromSeckey(sk)) {
+		return nil, ErrFaultDetected
+	}
+	return out, nil
 }
 
 // Verify is shrincs_verify.

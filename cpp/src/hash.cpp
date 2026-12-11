@@ -11,6 +11,7 @@ namespace hashsig::hash {
 namespace {
 
 std::atomic<bool> g_counting{false};
+std::atomic<FaultInjector> g_injector{nullptr};
 std::atomic<std::uint64_t> g_compressions{0};
 
 std::uint64_t Blocks(std::size_t n) { return (n + 9 + 63) / 64; }
@@ -69,7 +70,9 @@ Node Ctx::Tweak(std::initializer_list<ByteSpan> parts) const
     CountTweak(n);
     Digest sum;
     h.Finalize(sum.data());
-    return Truncate(sum);
+    Node out = Truncate(sum);
+    if (const FaultInjector f = g_injector.load(std::memory_order_relaxed)) f(*parts.begin(), out);
+    return out;
 }
 
 Node Ctx::F(const ADRS& adrs, ByteSpan m1) const { return Tweak({adrs, m1}); }
@@ -157,6 +160,8 @@ Node PRFMsgSf(ByteSpan sk_prf, ByteSpan pk_seed, std::uint8_t leaf_height, std::
     MemoryCleanse(key.data(), key.size());
     return out;
 }
+
+void SetFaultInjector(FaultInjector f) { g_injector.store(f); }
 
 void StartCounting()
 {

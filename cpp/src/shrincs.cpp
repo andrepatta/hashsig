@@ -128,7 +128,14 @@ Result<Bytes> Sign(ByteSpan msg, ByteSpan ctx, ByteSpan sk, std::optional<std::u
     std::uint8_t idx[8];
     for (int i = 0; i < 8; ++i) idx[i] = static_cast<std::uint8_t>(leaf->index >> (56 - 8 * i));
     const std::uint8_t indicator[1] = {leaf->height};
-    return Concat({indicator, r, ByteSpan(idx).last(idx_size), fsig.value()});
+    Bytes out = Concat({indicator, r, ByteSpan(idx).last(idx_size), fsig.value()});
+    // A fault in the digest, the WOTS+C chains or the authentication path
+    // yields a signature that does not verify against the cached roots.
+    std::array<std::uint8_t, PUBLIC_KEY_SIZE> pk;
+    std::memcpy(pk.data(), sk.data() + 32, 32);
+    std::memcpy(pk.data() + 32, sk.data() + 66, 16);
+    if (!Verify(msg, out, ctx, pk)) return Error::FaultDetected;
+    return out;
 }
 
 bool Verify(ByteSpan msg, ByteSpan sig, ByteSpan ctx, ByteSpan pk)

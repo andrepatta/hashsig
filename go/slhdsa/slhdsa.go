@@ -24,6 +24,10 @@ const (
 // ErrContextTooLong reports a context longer than 255 bytes.
 var ErrContextTooLong = errors.New("slhdsa: context longer than 255 bytes")
 
+// ErrFaultDetected reports that a fault countermeasure found two
+// computations of the same value disagreeing. No signature is returned.
+var ErrFaultDetected = errors.New("slhdsa: computation fault detected; no signature released")
+
 // Root computes sl_root, the root of the top-layer XMSS tree.
 func Root(c *hash.Ctx, skSeed []byte) hash.Node {
 	return xmss.Node(c, skSeed, 0, xmssHeight, layers-1, 0)
@@ -44,8 +48,14 @@ func DigestMessage(r, pkSeed, slRoot, msg []byte) (forsDigest []byte, treeIndex 
 	return forsDigest, treeIndex, leafIndex
 }
 
-// HypertreeSign is hypertree_sign.
-func HypertreeSign(c *hash.Ctx, msg, skSeed []byte, treeIndex uint64, leafIndex uint32) []byte {
+// HypertreeSign is hypertree_sign, with the fault countermeasure of BIP
+// "Computation Faults". Each XMSS root below the top layer is the message
+// a WOTS-TW key of the next layer signs; a faulty root would make that
+// one-time key sign a second value. HypertreeSign therefore builds every
+// such tree twice, independently, and compares the roots, and compares
+// the top-layer root with slRoot, the cached root from the secret key. It
+// returns ErrFaultDetected on any mismatch.
+func HypertreeSign(c *hash.Ctx, msg, skSeed []byte, treeIndex uint64, leafIndex uint32, slRoot []byte) ([]byte, error) {
 	if treeIndex >= 1<<hash.SphxTreeIndexBits || leafIndex >= 1<<xmssHeight {
 		panic("slhdsa: hypertree position out of range")
 	}
@@ -53,12 +63,20 @@ func HypertreeSign(c *hash.Ctx, msg, skSeed []byte, treeIndex uint64, leafIndex 
 	m := append([]byte(nil), msg...)
 	for j := 0; j < layers; j++ {
 		layerSig, root := xmss.SignWithRoot(c, m, skSeed, leafIndex, uint8(j), treeIndex)
+		if j < layers-1 {
+			again := xmss.Node(c, skSeed, 0, xmssHeight, uint8(j), treeIndex)
+			if !hash.ConstantTimeEqual(again[:], root[:]) {
+				return nil, ErrFaultDetected
+			}
+		} else if !hash.ConstantTimeEqual(root[:], slRoot) {
+			return nil, ErrFaultDetected
+		}
 		sig = append(sig, layerSig...)
 		m = root[:]
 		leafIndex = uint32(treeIndex & (1<<xmssHeight - 1))
 		treeIndex >>= xmssHeight
 	}
-	return sig
+	return sig, nil
 }
 
 // HypertreeVerify is hypertree_verify.
@@ -89,6 +107,13 @@ func contextualize(ctx, msg []byte) []byte {
 
 // Sign is slh_dsa_sign. optRand nil selects the deterministic variant
 // (pk_seed in its place); otherwise it must be 16 bytes.
+//
+// Sign applies the fault countermeasures of BIP "Computation Faults": the
+// FORS public key, which the bottom-layer WOTS-TW key signs, is computed
+// both from the FORS signature and from the secret key; every hypertree
+// root is checked as described at HypertreeSign; and the finished
+// signature is verified. Any mismatch returns ErrFaultDetected and no
+// signature. Without faults the output is exactly slh_dsa_sign's.
 func Sign(msg, ctx, skSeed, skPRF, pkSeed, slRoot, optRand []byte) ([]byte, error) {
 	if len(ctx) > MaxContextLen {
 		return nil, ErrContextTooLong
@@ -105,11 +130,21 @@ func Sign(msg, ctx, skSeed, skPRF, pkSeed, slRoot, optRand []byte) ([]byte, erro
 	forsDigest, treeIndex, leafIndex := DigestMessage(r[:], pkSeed, slRoot, m)
 	forsSig := fors.Sign(c, forsDigest, skSeed, 0, treeIndex, leafIndex)
 	forsPK := fors.PubkeyFromSig(c, forsSig, forsDigest, 0, treeIndex, leafIndex)
-	htSig := HypertreeSign(c, forsPK[:], skSeed, treeIndex, leafIndex)
+	if again := fors.Pubkey(c, skSeed, 0, treeIndex, leafIndex); !hash.ConstantTimeEqual(again[:], forsPK[:]) {
+		return nil, ErrFaultDetected
+	}
+	htSig, err := HypertreeSign(c, forsPK[:], skSeed, treeIndex, leafIndex, slRoot)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]byte, 0, SignatureSize)
 	out = append(out, r[:]...)
 	out = append(out, forsSig...)
-	return append(out, htSig...), nil
+	out = append(out, htSig...)
+	if !Verify(msg, out, ctx, pkSeed, slRoot) {
+		return nil, ErrFaultDetected
+	}
+	return out, nil
 }
 
 // Verify is slh_dsa_verify.
