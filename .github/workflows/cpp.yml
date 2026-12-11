@@ -1,0 +1,79 @@
+name: cpp
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'cpp/**'
+      - 'test-vectors/**'
+      - '.github/workflows/cpp.yml'
+      - 'Makefile'
+  pull_request:
+    paths:
+      - 'cpp/**'
+      - 'test-vectors/**'
+      - '.github/workflows/cpp.yml'
+      - 'Makefile'
+
+# Only the latest run per ref matters — kill stale jobs on new pushes.
+concurrency:
+  group: cpp-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    # Every committed vector, byte for byte, with GCC and Clang, with and
+    # without leaf-parallel threads. Warnings are errors.
+    name: ${{ matrix.compiler }} / threads ${{ matrix.threads }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [g++, clang++]
+        threads: [ON, OFF]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: configure
+        run: >
+          cmake -S cpp -B cpp/build -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_CXX_COMPILER=${{ matrix.compiler }}
+          -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+          -DHASHSIG_THREADS=${{ matrix.threads }}
+
+      - name: build
+        run: cmake --build cpp/build --parallel
+
+      - name: test
+        run: ctest --test-dir cpp/build --output-on-failure
+
+  sanitize:
+    # AddressSanitizer + UndefinedBehaviorSanitizer catch memory errors and
+    # undefined shifts and conversions; ThreadSanitizer checks the
+    # leaf-parallel tree builders and concurrent StatefulKey signing.
+    name: sanitizer / ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: address+undefined
+            flags: -DHASHSIG_SANITIZE=ON
+          - name: thread
+            flags: -DCMAKE_CXX_FLAGS=-fsanitize=thread -DCMAKE_EXE_LINKER_FLAGS=-fsanitize=thread
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: configure
+        run: >
+          cmake -S cpp -B cpp/build -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          -DCMAKE_CXX_COMPILER=clang++ -DHASHSIG_BUILD_BENCH=OFF ${{ matrix.flags }}
+
+      - name: build
+        run: cmake --build cpp/build --parallel
+
+      - name: test
+        run: ctest --test-dir cpp/build --output-on-failure

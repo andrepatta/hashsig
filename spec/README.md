@@ -24,7 +24,7 @@ licensed CC0-1.0 OR MIT by their authors.
    with the new revision, and update the revision noted above and in
    `test-vectors/gen/gen_vectors.py`.
 2. Run `make vectors` and review the vector diff: it is a wire-format change.
-3. Bring the Go implementation in line until `make check` passes.
+3. Bring the Go and C++ implementations in line until `make check` passes.
 
 ## UNAUDITED
 

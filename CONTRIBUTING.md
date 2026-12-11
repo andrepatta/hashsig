@@ -33,18 +33,23 @@ and can be undetectable in regular use.
    ```
 
 4. **State safety is enforced by the API.** `StatefulKey` and
-   `RestoredKey` are distinct Go types; a `RestoredKey` has no stateful
-   path. `StatefulKey` persists the next counter before signing,
-   `NewStatefulKey` refuses existing state and `OpenStatefulKey` refuses
-   missing state. Do not weaken any of these.
+   `RestoredKey` are distinct types in both languages; a `RestoredKey` has
+   no stateful path. `StatefulKey` persists the next counter before
+   signing, refuses to be created over existing state and refuses to be
+   opened without state. Do not weaken any of these.
 5. **No silent dependency additions.** The Go module depends only on the
-   standard library. Any third-party dependency is a discussion, not a
-   commit.
-6. **No `math/rand` in non-test code.** `crypto/rand` only. In tests, a
+   standard library. The C++ library depends only on the standard library,
+   POSIX and the code vendored in `cpp/third_party/`. Any further
+   dependency is a discussion, not a commit.
+6. **No non-cryptographic randomness in non-test code.** Go uses
+   `crypto/rand` only, never `math/rand`; C++ uses the operating system's
+   CSPRNG (`getentropy`), never `rand()` or `<random>` engines. In tests, a
    deterministic seeded reader named `deterministicReader` with an
    explanatory comment is acceptable.
 7. **No field reordering in serialized types.** Key, signature and state
-   layouts are wire formats.
+   layouts are wire formats, shared by the Go and C++ implementations.
+8. **The two implementations stay in step.** A behavior change lands in
+   Go and C++ together, with the same tests. Both must pass every vector.
 
 ## Implementation workflow
 
@@ -52,13 +57,29 @@ For each change to an algorithm:
 
 1. Read the BIP section and the matching function in
    `test-vectors/reference/shrincs.py`.
-2. Implement it in the package named after the BIP section
-   (`go/<package>/`), keeping the BIP's argument order and naming visible
-   in the code and doc comments.
+2. Implement it in the unit named after the BIP section, in both
+   languages (`go/<package>/` and `cpp/include/hashsig/<unit>.h` with
+   `cpp/src/<unit>.cpp`), keeping the BIP's argument order and naming
+   visible in the code and doc comments.
 3. Make sure the test vectors exercise it; extend
    `test-vectors/gen/gen_vectors.py` and run `make vectors` if they do not.
-4. `make test` — every vector must match byte for byte.
-5. Keep the package's `doc.go` banner and BIP section reference current.
+4. `make test` — every vector must match byte for byte in Go and C++.
+5. Keep the banner and BIP section reference current in the package's
+   `doc.go` and at the top of the C++ header.
+
+C++ specifics:
+
+- The BIP's integers are exact. Where C++ arithmetic is not (a shift by
+  the operand width or more, a narrowing conversion), write the BIP's
+  meaning explicitly. FXMSS leaves sit up to 255 levels deep, so
+  `index >> level` needs a helper that returns 0 for `level >= 64`.
+- The library builds without warnings under `-Wall -Wextra -Wpedantic
+  -Wshadow -Wconversion -Wsign-conversion` with GCC and Clang; CI treats
+  warnings as errors.
+- Run the tests under the sanitizers before sending a change:
+  `cmake -S cpp -B build-asan -DHASHSIG_SANITIZE=ON` for AddressSanitizer
+  and UndefinedBehaviorSanitizer, and `-DCMAKE_CXX_FLAGS=-fsanitize=thread
+  -DCMAKE_EXE_LINKER_FLAGS=-fsanitize=thread` for ThreadSanitizer.
 
 ## Test vectors
 
@@ -66,7 +87,7 @@ For each change to an algorithm:
 the BIP's reference implementation (see `test-vectors/README.md`).
 
 - `make vectors` regenerates the vectors (requires `python3`).
-- `make check` runs the Go tests against the committed vectors.
+- `make check` runs the Go and C++ tests against the committed vectors.
 - Never edit or regenerate vectors to make a failing implementation pass:
   the reference implementation is the specification.
 - A vector diff is a wire-format change and must be reviewed as one.

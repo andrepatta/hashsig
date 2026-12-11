@@ -10,6 +10,8 @@
 #include <cstdint>
 #include <cstdlib>
 
+namespace hashsig::crypto {
+
 /** A hasher class for HMAC-SHA-256. */
 class CHMAC_SHA256
 {
@@ -28,5 +30,7 @@ public:
     }
     void Finalize(unsigned char hash[OUTPUT_SIZE]);
 };
+
+} // namespace hashsig::crypto
 
 #endif // HASHSIG_THIRDPARTY_BITCOIN_CRYPTO_HMAC_SHA256_H

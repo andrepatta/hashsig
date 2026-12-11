@@ -58,8 +58,8 @@ Error results carry the BIP error name (`InvalidFxmssStructure`,
 
 Run `make vectors` at the repo root (requires `python3`) to regenerate
 every file. The generator is deterministic; CI regenerates the vectors and
-fails on any difference. `make check` runs the Go tests against the
-committed vectors.
+fails on any difference. `make check` runs the Go and C++ tests against
+the committed vectors.
 
 Never edit a vector to make a failing implementation pass: the reference
 implementation is the specification.

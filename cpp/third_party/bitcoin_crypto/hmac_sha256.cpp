@@ -6,6 +6,8 @@
 
 #include <cstring>
 
+namespace hashsig::crypto {
+
 CHMAC_SHA256::CHMAC_SHA256(const unsigned char* key, size_t keylen)
 {
     unsigned char rkey[64];
@@ -32,3 +34,5 @@ void CHMAC_SHA256::Finalize(unsigned char hash[OUTPUT_SIZE])
     inner.Finalize(temp);
     outer.Write(temp, 32).Finalize(hash);
 }
+
+} // namespace hashsig::crypto

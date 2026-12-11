@@ -13,6 +13,8 @@
 
 #include <cstring>
 
+namespace hashsig::crypto {
+
 // Internal implementation code.
 namespace {
 namespace sha256 {
@@ -192,3 +194,5 @@ CSHA256& CSHA256::Reset()
     sha256::Initialize(s);
     return *this;
 }
+
+} // namespace hashsig::crypto

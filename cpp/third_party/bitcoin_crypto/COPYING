@@ -2,7 +2,10 @@ The files in this directory are derived from Bitcoin Core
 (https://github.com/bitcoin/bitcoin, v28.0 tag, src/crypto/) and are
 redistributed under the original MIT license. They have been trimmed
 to the portable (generic) transforms only; assembly variants, runtime
-dispatch, and the double-SHA-256 fast path are not included.
+dispatch, and the double-SHA-256 fast path are not included. Only
+SHA-256 and HMAC-SHA256 are kept, and their declarations are placed in
+namespace hashsig::crypto so that they cannot collide with Bitcoin
+Core's own definitions in a program that links both.
 
 ---
 

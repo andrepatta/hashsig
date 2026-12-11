@@ -12,6 +12,8 @@
 #include <cstdint>
 #include <cstdlib>
 
+namespace hashsig::crypto {
+
 /** A hasher class for SHA-256. */
 class CSHA256
 {
@@ -28,5 +30,7 @@ public:
     void Finalize(unsigned char hash[OUTPUT_SIZE]);
     CSHA256& Reset();
 };
+
+} // namespace hashsig::crypto
 
 #endif // HASHSIG_THIRDPARTY_BITCOIN_CRYPTO_SHA256_H

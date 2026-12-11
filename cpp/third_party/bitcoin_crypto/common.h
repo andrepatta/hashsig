@@ -11,6 +11,8 @@
 
 #include <cstdint>
 
+namespace hashsig::crypto {
+
 inline uint16_t ReadBE16(const unsigned char* ptr)
 {
     return (static_cast<uint16_t>(ptr[0]) << 8) | static_cast<uint16_t>(ptr[1]);
@@ -55,5 +57,7 @@ inline void WriteBE64(unsigned char* ptr, uint64_t x)
     ptr[6] = static_cast<unsigned char>(x >> 8);
     ptr[7] = static_cast<unsigned char>(x);
 }
+
+} // namespace hashsig::crypto
 
 #endif // HASHSIG_THIRDPARTY_BITCOIN_CRYPTO_COMMON_H
