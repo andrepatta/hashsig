@@ -161,6 +161,8 @@ Node PRFMsgSf(ByteSpan sk_prf, ByteSpan pk_seed, std::uint8_t leaf_height, std::
     return out;
 }
 
+const char* Sha256Implementation() { return crypto::SHA256Implementation(); }
+
 void SetFaultInjector(FaultInjector f) { g_injector.store(f); }
 
 void StartCounting()

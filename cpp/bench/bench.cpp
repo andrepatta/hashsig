@@ -51,6 +51,7 @@ void Check(bool ok, const char* what)
 int main(int argc, char** argv)
 {
     if (argc > 1) g_min_seconds = std::atof(argv[1]);
+    std::printf("SHA-256 implementation: %s\n", hash::Sha256Implementation());
     const Seed seed{};
     const Bytes msg(32);
 

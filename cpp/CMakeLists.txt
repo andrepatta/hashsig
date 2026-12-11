@@ -21,6 +21,7 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 endif()
 
 option(HASHSIG_THREADS "Generate independent tree leaves on multiple threads" ON)
+option(HASHSIG_SHA256_HW "Use the x86 SHA-NI or ARMv8 SHA2 instructions for SHA-256 when the CPU has them" ON)
 option(HASHSIG_SANITIZE "Build with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
 option(HASHSIG_BUILD_TESTS "Build the test-vector and unit tests" ON)
 option(HASHSIG_BUILD_BENCH "Build the benchmark program" ON)
@@ -38,7 +39,9 @@ set(HASHSIG_TEST_VECTORS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../test-vectors"
     CACHE PATH "Directory holding the cross-language test-vector JSON files")
 
 # ---------------------------------------------------------------------------
-# Vendored Bitcoin Core portable SHA-256 and HMAC-SHA256.
+# Vendored Bitcoin Core SHA-256 and HMAC-SHA256. The portable transform is
+# always built; the x86 SHA-NI or ARMv8 SHA2 transform is added when the
+# compiler supports it and is used only on CPUs that have the instructions.
 # ---------------------------------------------------------------------------
 add_library(hashsig_crypto STATIC
     third_party/bitcoin_crypto/sha256.cpp
@@ -47,6 +50,56 @@ add_library(hashsig_crypto STATIC
 target_include_directories(hashsig_crypto PUBLIC third_party/bitcoin_crypto)
 target_compile_options(hashsig_crypto PRIVATE -Wall -Wextra)
 set_target_properties(hashsig_crypto PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+set(HASHSIG_SHA256_IMPLEMENTATIONS "standard")
+if(HASHSIG_SHA256_HW)
+    include(CheckCXXSourceCompiles)
+    include(CMakePushCheckState)
+    if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64|i[3-6]86)$")
+        set(HASHSIG_X86_SHANI_FLAGS -msse4.1 -msha)
+        cmake_push_check_state(RESET)
+        set(CMAKE_REQUIRED_FLAGS "-msse4.1 -msha")
+        check_cxx_source_compiles("
+            #include <immintrin.h>
+            int main() {
+                __m128i a = _mm_set1_epi32(1);
+                a = _mm_sha256rnds2_epu32(a, a, a);
+                a = _mm_blend_epi16(a, _mm_sha256msg1_epu32(a, a), 0xF0);
+                return _mm_extract_epi32(_mm_sha256msg2_epu32(a, a), 0);
+            }" HASHSIG_HAVE_X86_SHANI)
+        cmake_pop_check_state()
+        if(HASHSIG_HAVE_X86_SHANI)
+            target_sources(hashsig_crypto PRIVATE third_party/bitcoin_crypto/sha256_x86_shani.cpp)
+            set_source_files_properties(third_party/bitcoin_crypto/sha256_x86_shani.cpp
+                PROPERTIES COMPILE_OPTIONS "${HASHSIG_X86_SHANI_FLAGS}")
+            target_compile_definitions(hashsig_crypto PRIVATE HASHSIG_ENABLE_X86_SHANI)
+            list(APPEND HASHSIG_SHA256_IMPLEMENTATIONS "x86_shani")
+        endif()
+    elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64|armv8.*)$")
+        set(HASHSIG_ARM_SHANI_FLAGS -march=armv8-a+crypto)
+        cmake_push_check_state(RESET)
+        set(CMAKE_REQUIRED_FLAGS "-march=armv8-a+crypto")
+        check_cxx_source_compiles("
+            #include <arm_acle.h>
+            #include <arm_neon.h>
+            int main() {
+                uint32x4_t a = vdupq_n_u32(1);
+                a = vsha256hq_u32(a, a, a);
+                a = vsha256h2q_u32(a, a, a);
+                a = vsha256su1q_u32(vsha256su0q_u32(a, a), a, a);
+                return (int)vgetq_lane_u32(a, 0);
+            }" HASHSIG_HAVE_ARM_SHANI)
+        cmake_pop_check_state()
+        if(HASHSIG_HAVE_ARM_SHANI)
+            target_sources(hashsig_crypto PRIVATE third_party/bitcoin_crypto/sha256_arm_shani.cpp)
+            set_source_files_properties(third_party/bitcoin_crypto/sha256_arm_shani.cpp
+                PROPERTIES COMPILE_OPTIONS "${HASHSIG_ARM_SHANI_FLAGS}")
+            target_compile_definitions(hashsig_crypto PRIVATE HASHSIG_ENABLE_ARM_SHANI)
+            list(APPEND HASHSIG_SHA256_IMPLEMENTATIONS "arm_shani")
+        endif()
+    endif()
+endif()
+message(STATUS "hashsig SHA-256 implementations: ${HASHSIG_SHA256_IMPLEMENTATIONS}")
 
 # ---------------------------------------------------------------------------
 # hashsig.

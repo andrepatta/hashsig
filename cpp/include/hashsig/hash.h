@@ -93,6 +93,12 @@ Node PRFMsgSf(ByteSpan sk_prf, ByteSpan pk_seed, std::uint8_t leaf_height, std::
 // that accounting so tests can check the algorithm structure against those
 // figures.
 
+// Sha256Implementation returns the SHA-256 compression function in use:
+// "standard" (portable), "x86_shani" or "arm_shani". The hardware ones are
+// chosen automatically on CPUs that have the instructions; every
+// implementation computes the same function.
+const char* Sha256Implementation();
+
 // FaultInjector is called with the address and output of every tweakable
 // hash and PRF evaluation, and may alter the output. Tests use it to
 // simulate computation faults; it is never set otherwise. It may be called

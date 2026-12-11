@@ -253,9 +253,15 @@ Go commands run from the `go/` subdirectory (module
 library.
 
 The C++ library needs a C++20 compiler and CMake 3.20 or newer. Its only
-dependencies are vendored: Bitcoin Core's portable SHA-256 and
-HMAC-SHA256 (`cpp/third_party/bitcoin_crypto`, in namespace
-`hashsig::crypto`) and UniValue for the test harness's JSON parsing.
+dependencies are vendored: Bitcoin Core's SHA-256 and HMAC-SHA256
+(`cpp/third_party/bitcoin_crypto`, in namespace `hashsig::crypto`) and
+UniValue for the test harness's JSON parsing. SHA-256 uses the x86 SHA-NI
+or ARMv8 SHA2 instructions when the CPU has them, chosen at run time after
+a self-test against the portable code, and the portable code otherwise;
+`hash::Sha256Implementation()` names the one in use. The hardware code is
+compiled with its own instruction-set flags only, so one binary runs on
+CPUs with and without the instructions. Go's `crypto/sha256` does the same
+on its side.
 
 ```sh
 cmake -S cpp -B cpp/build -DCMAKE_BUILD_TYPE=Release
@@ -267,6 +273,7 @@ cpp/build/hashsig_bench
 | CMake option          | Default | Effect                                                   |
 |-----------------------|---------|----------------------------------------------------------|
 | `HASHSIG_THREADS`     | `ON`    | Generate independent tree leaves on all hardware threads |
+| `HASHSIG_SHA256_HW`   | `ON`    | Build the SHA-NI / ARMv8 SHA2 SHA-256 transforms         |
 | `HASHSIG_SANITIZE`    | `OFF`   | Build with AddressSanitizer and UndefinedBehaviorSanitizer |
 | `HASHSIG_BUILD_TESTS` | `ON`    | Build the test-vector and unit tests                     |
 | `HASHSIG_BUILD_BENCH` | `ON`    | Build `hashsig_bench`                                    |

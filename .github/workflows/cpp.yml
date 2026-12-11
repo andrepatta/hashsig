@@ -26,14 +26,26 @@ permissions:
 jobs:
   test:
     # Every committed vector, byte for byte, with GCC and Clang, with and
-    # without leaf-parallel threads. Warnings are errors.
-    name: ${{ matrix.compiler }} / threads ${{ matrix.threads }}
-    runs-on: ubuntu-latest
+    # without leaf-parallel threads and hardware SHA-256, on x86-64 and on
+    # ARM64 (where the ARMv8 SHA2 transform is used). Warnings are errors.
+    name: ${{ matrix.os }} / ${{ matrix.compiler }} / threads ${{ matrix.threads }} / sha256 hw ${{ matrix.sha256_hw }}
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-latest]
         compiler: [g++, clang++]
         threads: [ON, OFF]
+        sha256_hw: [ON, OFF]
+        include:
+          - os: ubuntu-24.04-arm
+            compiler: g++
+            threads: ON
+            sha256_hw: ON
+          - os: ubuntu-24.04-arm
+            compiler: clang++
+            threads: ON
+            sha256_hw: ON
     steps:
       - uses: actions/checkout@v4
 
@@ -43,12 +55,16 @@ jobs:
           -DCMAKE_CXX_COMPILER=${{ matrix.compiler }}
           -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
           -DHASHSIG_THREADS=${{ matrix.threads }}
+          -DHASHSIG_SHA256_HW=${{ matrix.sha256_hw }}
 
       - name: build
         run: cmake --build cpp/build --parallel
 
       - name: test
         run: ctest --test-dir cpp/build --output-on-failure
+
+      - name: SHA-256 implementation in use
+        run: cpp/build/tests/sha256_test 2>&1 | grep 'hardware selection'
 
   sanitize:
     # AddressSanitizer + UndefinedBehaviorSanitizer catch memory errors and

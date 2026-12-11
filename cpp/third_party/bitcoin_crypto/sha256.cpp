@@ -2,16 +2,31 @@
 // Distributed under the MIT software license, see the accompanying
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 //
-// Trimmed for hashsig: portable generic transform only. No SSE4/AVX2/
-// SHA-NI assembly variants, no runtime CPU dispatch, no SHA256D64 fast
-// path. The `sha256::Transform` function below is Bitcoin Core's
-// reference implementation verbatim.
+// Trimmed for hashsig: the portable transform, plus run-time dispatch to
+// the x86 SHA-NI and ARMv8 SHA2 transforms (sha256_x86_shani.cpp,
+// sha256_arm_shani.cpp) when the CPU has them. No SSE4/AVX2 assembly
+// variants and no SHA256D64 fast path. The `sha256::Transform` function
+// below is Bitcoin Core's reference implementation verbatim; the CPU
+// detection follows Bitcoin Core's SHA256AutoDetect.
 
 #include "sha256.h"
 
 #include "common.h"
 
+#include <atomic>
 #include <cstring>
+
+#if defined(HASHSIG_ENABLE_X86_SHANI)
+#include <cpuid.h>
+#endif
+#if defined(HASHSIG_ENABLE_ARM_SHANI) && defined(__linux__)
+#include <asm/hwcap.h>
+#include <sys/auxv.h>
+#endif
+#if defined(HASHSIG_ENABLE_ARM_SHANI) && defined(__APPLE__)
+#include <sys/sysctl.h>
+#include <sys/types.h>
+#endif
 
 namespace hashsig::crypto {
 
@@ -135,7 +150,104 @@ void Transform(uint32_t* s, const unsigned char* chunk, size_t blocks)
 }
 
 } // namespace sha256
+
+typedef void (*TransformType)(uint32_t*, const unsigned char*, size_t);
+
+std::atomic<TransformType> g_transform{nullptr};
+std::atomic<const char*> g_transform_name{"standard"};
+
 } // namespace
+
+#if defined(HASHSIG_ENABLE_X86_SHANI)
+namespace sha256_x86_shani {
+void Transform(uint32_t* s, const unsigned char* chunk, size_t blocks);
+}
+#endif
+#if defined(HASHSIG_ENABLE_ARM_SHANI)
+namespace sha256_arm_shani {
+void Transform(uint32_t* s, const unsigned char* chunk, size_t blocks);
+}
+#endif
+
+namespace {
+
+bool HaveHardwareSha256()
+{
+#if defined(HASHSIG_ENABLE_X86_SHANI)
+    unsigned int eax, ebx, ecx, edx;
+    if (!__get_cpuid(1, &eax, &ebx, &ecx, &edx) || !((ecx >> 19) & 1)) return false; // SSE4.1
+    if (!__get_cpuid_count(7, 0, &eax, &ebx, &ecx, &edx)) return false;
+    return (ebx >> 29) & 1; // SHA
+#elif defined(HASHSIG_ENABLE_ARM_SHANI) && defined(__linux__) && defined(__aarch64__)
+    return (getauxval(AT_HWCAP) & HWCAP_SHA2) != 0;
+#elif defined(HASHSIG_ENABLE_ARM_SHANI) && defined(__linux__) && defined(__arm__)
+    return (getauxval(AT_HWCAP2) & HWCAP2_SHA2) != 0;
+#elif defined(HASHSIG_ENABLE_ARM_SHANI) && defined(__APPLE__)
+    int val = 0;
+    size_t len = sizeof(val);
+    return sysctlbyname("hw.optional.arm.FEAT_SHA256", &val, &len, nullptr, 0) == 0 && val != 0;
+#else
+    return false;
+#endif
+}
+
+#if defined(HASHSIG_ENABLE_X86_SHANI) || defined(HASHSIG_ENABLE_ARM_SHANI)
+/** Checks a transform against the portable one on multi-block input. */
+bool SelfTest(TransformType tr)
+{
+    unsigned char data[64 * 4];
+    for (size_t i = 0; i < sizeof(data); ++i) data[i] = static_cast<unsigned char>(i * 7 + 3);
+    for (size_t blocks = 1; blocks <= 4; ++blocks) {
+        uint32_t want[8], got[8];
+        sha256::Initialize(want);
+        sha256::Initialize(got);
+        sha256::Transform(want, data, blocks);
+        tr(got, data, blocks);
+        if (std::memcmp(want, got, sizeof(want)) != 0) return false;
+    }
+    return true;
+}
+#endif
+
+void Transform(uint32_t* s, const unsigned char* chunk, size_t blocks)
+{
+    TransformType tr = g_transform.load(std::memory_order_acquire);
+    if (tr == nullptr) {
+        SHA256SelectImplementation(true);
+        tr = g_transform.load(std::memory_order_acquire);
+    }
+    tr(s, chunk, blocks);
+}
+
+} // namespace
+
+const char* SHA256Implementation()
+{
+    if (g_transform.load(std::memory_order_acquire) == nullptr) SHA256SelectImplementation(true);
+    return g_transform_name.load(std::memory_order_acquire);
+}
+
+const char* SHA256SelectImplementation(bool allow_hardware)
+{
+    TransformType tr = sha256::Transform;
+    const char* name = "standard";
+    if (allow_hardware && HaveHardwareSha256()) {
+#if defined(HASHSIG_ENABLE_X86_SHANI)
+        if (SelfTest(sha256_x86_shani::Transform)) {
+            tr = sha256_x86_shani::Transform;
+            name = "x86_shani";
+        }
+#elif defined(HASHSIG_ENABLE_ARM_SHANI)
+        if (SelfTest(sha256_arm_shani::Transform)) {
+            tr = sha256_arm_shani::Transform;
+            name = "arm_shani";
+        }
+#endif
+    }
+    g_transform_name.store(name, std::memory_order_release);
+    g_transform.store(tr, std::memory_order_release);
+    return name;
+}
 
 
 ////// SHA-256
@@ -154,12 +266,12 @@ CSHA256& CSHA256::Write(const unsigned char* data, size_t len)
         std::memcpy(buf + bufsize, data, 64 - bufsize);
         bytes += 64 - bufsize;
         data += 64 - bufsize;
-        sha256::Transform(s, buf, 1);
+        Transform(s, buf, 1);
         bufsize = 0;
     }
     if (end - data >= 64) {
         size_t blocks = (end - data) / 64;
-        sha256::Transform(s, data, blocks);
+        Transform(s, data, blocks);
         data += 64 * blocks;
         bytes += 64 * blocks;
     }
