@@ -55,17 +55,6 @@ target_include_directories(hashsig_univalue
 )
 
 # ---------------------------------------------------------------------------
-# hashsig_hash — port of go/internal/hash.
-# ---------------------------------------------------------------------------
-add_library(hashsig_hash STATIC
-    src/hash/adrs.cpp
-    src/hash/thash.cpp
-)
-target_include_directories(hashsig_hash PUBLIC include)
-target_link_libraries(hashsig_hash PUBLIC hashsig_crypto)
-target_compile_options(hashsig_hash PRIVATE -Wall -Wextra)
-
-# ---------------------------------------------------------------------------
 # Tests.
 # ---------------------------------------------------------------------------
 add_subdirectory(tests)
