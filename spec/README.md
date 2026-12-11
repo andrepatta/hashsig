@@ -1,36 +1,34 @@
 # hashsig specification
 
-This directory collects the normative references for the hash-based
-signature primitives exposed by hashsig. The source of truth for every
-algorithm is the referenced paper revision (see `paper.md`); the files
-here record the parameter choices and pseudocode shape the Go
-implementation compiles against.
+hashsig implements SHRINCS as specified by the SHRINCS BIP draft. That
+document is the specification; the files here are reference material.
 
 ## Files
 
-| File                         | Contents                                              |
-|------------------------------|-------------------------------------------------------|
-| `paper.md`                   | Paper reference and pinned revision                   |
-| `parameters.md`              | Parameter tables for SHRINCS, SHRIMPS compact, SHRIMPS fallback |
-| `pseudocode/wotsc.md`        | WOTS-TW (§4) and WOTS+C (§5) pseudocode               |
-| `pseudocode/xmss.md`         | Balanced XMSS (§7) and unbalanced XMSS (§B.3)         |
-| `pseudocode/pors.md`         | PORS+FP (§10) few-time signature                      |
-| `pseudocode/octopus.md`      | Octopus authentication-set algorithm (§C)             |
-| `pseudocode/sphincs.md`      | SPHINCS+ (W+C P+FP) hypertree (§11)                   |
-| `pseudocode/shrincs.md`      | SHRINCS single-device wrapper (§B.3)                  |
-| `pseudocode/shrimps.md`      | SHRIMPS multi-device wrapper                          |
+| File                                        | Contents                                                       |
+|---------------------------------------------|----------------------------------------------------------------|
+| `bip-shrincs/bip-XXXX.md`                   | SHRINCS BIP draft v0.2.0 (bitcoin/bips#2407, head `7bfbd444c4dd`) |
+| `bip-shrincs/bip-XXXX/docs/state.md`        | The BIP's state-management guide                               |
+| `bip-shrincs/bip-XXXX/img/`                 | Figures referenced by the BIP                                  |
+| `paper.md`, `2025-2203.pdf`, `eprint-2025-2203-kudinov-nick.txt` | Background paper (Kudinov & Nick) |
+
+The BIP's reference implementation, `shrincs.py`, is vendored unmodified at
+`test-vectors/reference/shrincs.py`, where it generates the test vectors.
+
+The BIP text, state guide, figures and reference implementation are
+licensed CC0-1.0 OR MIT by their authors.
+
+## Updating to a new BIP revision
+
+1. Replace the files under `bip-shrincs/` and `test-vectors/reference/shrincs.py`
+   with the new revision, and update the revision noted above and in
+   `test-vectors/gen/gen_vectors.py`.
+2. Run `make vectors` and review the vector diff: it is a wire-format change.
+3. Bring the Go implementation in line until `make check` passes.
 
 ## UNAUDITED
 
-The primitives this spec describes are UNAUDITED research-grade
-cryptography. See each package's `doc.go` for the full banner. Do not
-use this code to secure real funds or production systems. Misuse of
-stateful hash-based signatures (e.g. state reuse across devices) is
-catastrophic and silent.
-
-## Conformance
-
-`test-vectors/` under the repo root holds deterministic KATs that pin
-byte-exact outputs for every primitive. Any language implementation
-that passes those vectors is conformant at the wire-format level; any
-disagreement is a bug.
+The code this spec describes is UNAUDITED research-grade cryptography. See
+each package's `doc.go` for the full banner. Do not use this code to secure
+real funds or production systems. Misuse of stateful hash-based signatures
+(e.g. state reuse across devices) is catastrophic and silent.
