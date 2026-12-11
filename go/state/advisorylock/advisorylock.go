@@ -1,10 +1,9 @@
 // Package advisorylock wraps a state.StateIO with a filesystem
-// advisory lock so two processes on the same host cannot open the
-// same (seed, deviceID) state concurrently. The in-process device
-// registry that SHRIMPS/SHRINCS ship catches same-process duplicates;
-// this wrapper extends that check across processes by taking an
-// exclusive advisory lock on a caller-chosen lock path at Open time
-// and holding it until Close.
+// advisory lock so two processes on the same host cannot use the same
+// state concurrently. shrincs.StatefulKey serializes signing within a
+// process; this wrapper extends that exclusion across processes by
+// taking an exclusive advisory lock on a caller-chosen lock path at
+// Open time and holding it until Close.
 //
 // The lock path is distinct from the state-file path on purpose:
 // FileStateIO writes state via write-to-tmp + rename, which

@@ -5,6 +5,7 @@
 package testvectors
 
 import (
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -35,4 +36,46 @@ func Unmarshal(t *testing.T, name string, v any) {
 	if err := json.Unmarshal(Read(t, name), v); err != nil {
 		t.Fatalf("decode test vector %s: %v", name, err)
 	}
+}
+
+// File is the common envelope of every vector file. Cases stay raw so
+// each package decodes the fields of its own case kinds.
+type File struct {
+	Primitive string            `json:"primitive"`
+	Cases     []json.RawMessage `json:"cases"`
+}
+
+// Case is the discriminator shared by all cases.
+type Case struct {
+	Name string `json:"name"`
+	Kind string `json:"kind"`
+}
+
+// Cases loads test-vectors/<name>.json and returns its raw cases.
+func Cases(t *testing.T, name string) []json.RawMessage {
+	t.Helper()
+	var f File
+	Unmarshal(t, name, &f)
+	if len(f.Cases) == 0 {
+		t.Fatalf("test vector %s has no cases", name)
+	}
+	return f.Cases
+}
+
+// Decode unmarshals one raw case into v.
+func Decode(t *testing.T, raw json.RawMessage, v any) {
+	t.Helper()
+	if err := json.Unmarshal(raw, v); err != nil {
+		t.Fatalf("decode case: %v", err)
+	}
+}
+
+// Hex decodes a hex string, failing the test on malformed input.
+func Hex(t *testing.T, s string) []byte {
+	t.Helper()
+	b, err := hex.DecodeString(s)
+	if err != nil {
+		t.Fatalf("bad hex %q: %v", s, err)
+	}
+	return b
 }

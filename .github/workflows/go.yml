@@ -47,24 +47,23 @@ jobs:
         run: go vet ./...
 
       # `go test -race` is stronger than `make check` (which omits -race)
-      # and exercises every committed KAT against the Go reference
-      # implementation — the wire-format guardrail referenced by H1.
+      # and checks the Go implementation against every committed KAT.
       - name: go test -race
         run: go test -race ./...
 
   vectors:
-    # Regenerate every committed KAT from the Go reference and fail if
-    # the tree diff is non-empty. Catches two things at once: a code
-    # change that shifts the wire without a matching `make vectors`
-    # rerun, and non-determinism in the generator itself.
+    # Regenerate every committed KAT from the SHRINCS BIP reference
+    # implementation and fail if the tree diff is non-empty. Catches a
+    # vector edited by hand, a generator change without regenerated
+    # output, and non-determinism in the generator.
     name: vectors determinism
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-python@v5
         with:
-          go-version-file: go/go.mod
+          python-version: '3.12'
 
       - name: make vectors
         working-directory: ${{ github.workspace }}

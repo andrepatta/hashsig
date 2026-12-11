@@ -11,17 +11,27 @@ change and must be reviewed as such.
 
 ## Files
 
-| File              | Primitive                                         |
-|-------------------|---------------------------------------------------|
-| `hash.json`       | SHA-256 tweakable hash family, ADRS layout        |
-| `wotsc.json`      | WOTS-TW and WOTS+C one-time signatures            |
-| `xmss.json`       | Balanced and unbalanced XMSS                      |
-| `pors.json`       | PORS+FP few-time signature + HashToSubset         |
-| `octopus.json`    | Octopus authentication-set algorithm              |
-| `sphincs.json`    | SPHINCS+ paper oracle + paper-param roundtrips    |
-| `hd.json`         | Hardened-only hierarchical key derivation         |
-| `shrincs.json`    | SHRINCS single-device wrapper (stateful + fallback) |
-| `shrimps.json`    | SHRIMPS multi-device wrapper                      |
+| File              | Contents                                                        |
+|-------------------|-----------------------------------------------------------------|
+| `constants.json`  | Parameters, derived constants, ADRS type values                 |
+| `hash.json`       | `base_2b`, ADRS layouts, tweakable hashes, PRFs, HMAC, message digests |
+| `wotstw.json`     | WOTS-TW (stateless path)                                        |
+| `wotsc.json`      | WOTS+C (stateful path)                                          |
+| `xmss.json`       | XMSS layers of the SLH-DSA hypertree                            |
+| `fxmss.json`      | Flexible XMSS (UXMSS and BXMSS)                                 |
+| `fors.json`       | FORS                                                            |
+| `slhdsa.json`     | SLH-DSA with the SHRINCS parameter set                          |
+| `shrincs.json`    | SHRINCS key generation, leaf selection, signing, verification   |
+
+## Provenance
+
+Every expected value is computed by `reference/shrincs.py`, the reference
+implementation that accompanies the SHRINCS BIP draft (v0.2.0,
+bitcoin/bips#2407, head `7bfbd444c4dd`), vendored unmodified. The
+generator `gen/gen_vectors.py` only chooses inputs (derived from fixed
+labels with SHA-256) and records the reference implementation's outputs,
+including its verdicts on tampered signatures. Implementations under test
+never produce vectors.
 
 ## Schema
 
@@ -31,20 +41,25 @@ Every file carries:
 {
   "primitive": "<name>",
   "description": "<prose>",
-  "n_bytes": 16,
+  "source": "<reference implementation revision>",
   "cases": [ { "name": "...", "kind": "...", ... }, ... ]
 }
 ```
 
-Each `case` has a `name` (unique within the file), a `kind` (discriminator),
-and kind-specific fields. Byte-valued inputs and outputs are encoded as
-lowercase hex strings without a `0x` prefix.
+`constants.json` cases are `{ "name", "value" }` pairs. Every other case
+has a `name` (unique within the file), a `kind` (discriminator), and
+kind-specific fields named after the BIP's function arguments. Byte
+strings are lowercase hex without a `0x` prefix; `null` stands for the
+BIP's `None` (no state counter, deterministic signing, rejected input).
+Error results carry the BIP error name (`InvalidFxmssStructure`,
+`ContextTooLong`, `WotsCGrindExhausted`).
 
 ## Regeneration
 
-Run `make vectors` at the repo root to regenerate every file from the Go
-reference implementation. `make check` re-runs the Go test suite against
-the committed vectors and fails if any output drifts.
+Run `make vectors` at the repo root (requires `python3`) to regenerate
+every file. The generator is deterministic; CI regenerates the vectors and
+fails on any difference. `make check` runs the Go tests against the
+committed vectors.
 
-A failing `make check` after `make vectors` signals non-determinism in the
-implementation and must be investigated, not papered over.
+Never edit a vector to make a failing implementation pass: the reference
+implementation is the specification.

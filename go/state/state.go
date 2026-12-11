@@ -1,5 +1,5 @@
 // Package state declares the persistence contract used by the stateful
-// signing wrappers (shrincs, shrimps). It exposes only the StateIO
+// signing wrapper (shrincs.StatefulKey). It exposes only the StateIO
 // interface and the CRC trailer helpers that a custom implementation
 // needs to produce the canonical on-disk shape — no filesystem code
 // lives here. Callers who want the default filesystem-backed

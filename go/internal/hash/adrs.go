@@ -2,103 +2,103 @@ package hash
 
 import "encoding/binary"
 
-// Address type constants per the SPHINCS+ specification. ADRS.typ selects
-// which portion of the type-specific fields is meaningful.
+// ADRS type values (BIP "ADRS Types").
 const (
-	AddrTypeWOTSHash  uint32 = 0
-	AddrTypeWOTSPK    uint32 = 1
-	AddrTypeTree      uint32 = 2
-	AddrTypeFORSTree  uint32 = 3
-	AddrTypeFORSRoots uint32 = 4
-	AddrTypeWOTSPRF   uint32 = 5
-	AddrTypeFORSPRF   uint32 = 6
+	SlWotsTwHash = 0
+	SlWotsTwPk   = 1
+	SlXmssTree   = 2
+	SlForsTree   = 3
+	SlForsRoots  = 4
+	SlWotsTwPrf  = 5
+	SlForsPrf    = 6
+	SfWotsCHash  = 16
+	SfWotsCPk    = 17
+	SfFxmssTree  = 18
+	SfWotsCPrf   = 21
+	SfWotsCGrind = 22
 )
 
-// ADRS is the SPHINCS+ address structure. We carry the full 32-byte layout
-// internally for clarity and expose the 22-byte compressed form via Bytes()
-// for consumption by the SHA-256 tweakable hashes — matching the SHA-256
-// instantiation in the SPHINCS+ specification.
+// ADRSSize is the serialized length of every address.
+const ADRSSize = 22
+
+// ADRS is a serialized 22-byte address:
 //
-// Internal layout (32 bytes):
+//	height (1) || index (8) || type (1) || word1 (4) || word2 (4) || word3 (4)
 //
-//	[0..3]   layer      uint32 BE
-//	[4..11]  tree       uint64 BE
-//	[12..15] type       uint32 BE
-//	[16..31] type-specific fields (four uint32 BE slots)
-type ADRS struct {
-	layer uint32
-	tree  uint64
-	typ   uint32
-	// type-specific fields (meaning varies by typ)
-	f1, f2, f3 uint32
-}
+// On the stateless path height/index are the hypertree layer and the XMSS
+// tree address; on the stateful path they are the FXMSS node height and
+// index. All integers are big-endian.
+type ADRS [ADRSSize]byte
 
-// SetLayer sets the hypertree layer index.
-func (a *ADRS) SetLayer(l uint32) { a.layer = l }
-
-// SetTree sets the tree index within the current layer.
-func (a *ADRS) SetTree(t uint64) { a.tree = t }
-
-// SetType sets the address type. All type-specific fields are zeroed.
-func (a *ADRS) SetType(t uint32) {
-	a.typ = t
-	a.f1, a.f2, a.f3 = 0, 0, 0
-}
-
-// WOTS-family setters.
-func (a *ADRS) SetKeyPair(i uint32) { a.f1 = i }
-func (a *ADRS) SetChain(i uint32)   { a.f2 = i }
-func (a *ADRS) SetHash(i uint32)    { a.f3 = i }
-
-// KeyPair reads back the value last written by SetKeyPair (= the WOTS
-// keypair index). Exposed as an accessor so primitives in sibling
-// packages can carry keypair identity through a caller-supplied ADRS.
-func (a ADRS) KeyPair() uint32 { return a.f1 }
-
-// XMSS auth-path / tree hash setters.
-func (a *ADRS) SetTreeHeight(h uint32) { a.f2 = h }
-func (a *ADRS) SetTreeIndex(i uint32)  { a.f3 = i }
-
-// FORS setters.
-func (a *ADRS) SetFORSTreeIndex(i uint32) { a.f3 = i }
-
-// Clone returns a value copy. Useful when a hash call needs a variant.
-func (a ADRS) Clone() ADRS { return a }
-
-// ADRSFromBytes rebuilds an ADRS from the 22-byte compressed wire form
-// produced by Bytes. The high 3 bytes of the 4-byte internal `layer` and
-// `type` fields are zero after a round-trip (the wire form only carries
-// one byte of each), matching every call site: layer ≤ 255 per spec, and
-// type constants fit in one byte.
-func ADRSFromBytes(b [22]byte) ADRS {
+func pack(height uint8, index uint64, typ uint8, w1, w2, w3 uint32) ADRS {
 	var a ADRS
-	a.layer = uint32(b[0])
-	a.tree = binary.BigEndian.Uint64(b[1:9])
-	a.typ = uint32(b[9])
-	a.f1 = binary.BigEndian.Uint32(b[10:14])
-	a.f2 = binary.BigEndian.Uint32(b[14:18])
-	a.f3 = binary.BigEndian.Uint32(b[18:22])
+	a[0] = height
+	binary.BigEndian.PutUint64(a[1:9], index)
+	a[9] = typ
+	binary.BigEndian.PutUint32(a[10:14], w1)
+	binary.BigEndian.PutUint32(a[14:18], w2)
+	binary.BigEndian.PutUint32(a[18:22], w3)
 	return a
 }
 
-// Bytes returns the 22-byte compressed address used by the SHA-256 tweakable
-// hash family (SPHINCS+ SHA-256 instantiation).
-//
-// Layout (22 bytes):
-//
-//	[0]      layer (1 byte — low byte of layer; SPHINCS+ caps layers at 255)
-//	[1..8]   tree (8 bytes BE — low 8 bytes of tree)
-//	[9]      type (1 byte — low byte of typ)
-//	[10..13] f1   (4 bytes BE)
-//	[14..17] f2   (4 bytes BE)
-//	[18..21] f3   (4 bytes BE)
-func (a ADRS) Bytes() [22]byte {
-	var b [22]byte
-	b[0] = byte(a.layer)
-	binary.BigEndian.PutUint64(b[1:9], a.tree)
-	b[9] = byte(a.typ)
-	binary.BigEndian.PutUint32(b[10:14], a.f1)
-	binary.BigEndian.PutUint32(b[14:18], a.f2)
-	binary.BigEndian.PutUint32(b[18:22], a.f3)
-	return b
+// WotsTwHash is the address of one WOTS-TW chain step.
+func WotsTwHash(layer uint8, tree uint64, keypair, chain, hashIndex uint32) ADRS {
+	return pack(layer, tree, SlWotsTwHash, keypair, chain, hashIndex)
+}
+
+// WotsTwPrf is the address of a WOTS-TW chain secret.
+func WotsTwPrf(layer uint8, tree uint64, keypair, chain uint32) ADRS {
+	return pack(layer, tree, SlWotsTwPrf, keypair, chain, 0)
+}
+
+// WotsTwPk is the address of a WOTS-TW public-key compression.
+func WotsTwPk(layer uint8, tree uint64, keypair uint32) ADRS {
+	return pack(layer, tree, SlWotsTwPk, keypair, 0, 0)
+}
+
+// XmssTree is the address of an internal node of an SLH-DSA XMSS tree.
+func XmssTree(layer uint8, tree uint64, treeHeight, treeIndex uint32) ADRS {
+	return pack(layer, tree, SlXmssTree, 0, treeHeight, treeIndex)
+}
+
+// ForsTree is the address of a FORS leaf (height 0) or internal node.
+func ForsTree(layer uint8, tree uint64, keypair, treeHeight, treeIndex uint32) ADRS {
+	return pack(layer, tree, SlForsTree, keypair, treeHeight, treeIndex)
+}
+
+// ForsRoots is the address of the FORS root compression.
+func ForsRoots(layer uint8, tree uint64, keypair uint32) ADRS {
+	return pack(layer, tree, SlForsRoots, keypair, 0, 0)
+}
+
+// ForsPrf is the address of a FORS leaf secret.
+func ForsPrf(layer uint8, tree uint64, keypair, treeIndex uint32) ADRS {
+	return pack(layer, tree, SlForsPrf, keypair, 0, treeIndex)
+}
+
+// WotsCHash is the address of one WOTS+C chain step.
+func WotsCHash(height uint8, index uint64, chain, hashIndex uint32) ADRS {
+	return pack(height, index, SfWotsCHash, 0, chain, hashIndex)
+}
+
+// WotsCPrf is the address of a WOTS+C chain secret. The FXMSS tree shape
+// and depth are mixed into word1 so that keys of different structures
+// never share chain secrets.
+func WotsCPrf(height uint8, index uint64, treeShape, treeDepth uint8, chain uint32) ADRS {
+	return pack(height, index, SfWotsCPrf, uint32(treeShape)<<24|uint32(treeDepth)<<16, chain, 0)
+}
+
+// WotsCPk is the address of a WOTS+C public-key compression.
+func WotsCPk(height uint8, index uint64) ADRS {
+	return pack(height, index, SfWotsCPk, 0, 0, 0)
+}
+
+// WotsCGrind is the address used by H_grind.
+func WotsCGrind(height uint8, index uint64) ADRS {
+	return pack(height, index, SfWotsCGrind, 0, 0, 0)
+}
+
+// FxmssTree is the address of an internal FXMSS node.
+func FxmssTree(height uint8, index uint64) ADRS {
+	return pack(height, index, SfFxmssTree, 0, 0, 0)
 }

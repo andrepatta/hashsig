@@ -17,7 +17,7 @@ help:
 	@echo "  vet       cd go && go vet ./..."
 	@echo "  lint      cd go && golangci-lint run ./..."
 	@echo "  tidy      cd go && go mod tidy"
-	@echo "  vectors   regenerate test-vectors/*.json from Go impl"
+	@echo "  vectors   regenerate test-vectors/*.json from the BIP reference implementation"
 	@echo "  check     re-run Go tests against committed vectors"
 	@echo "  clean     remove build artifacts"
 
@@ -36,8 +36,10 @@ lint:
 tidy:
 	cd $(GO_DIR) && $(GO) mod tidy
 
+PYTHON      := python3
+
 vectors:
-	cd $(GO_DIR) && $(GO) run ./cmd/genvectors
+	$(PYTHON) -I test-vectors/gen/gen_vectors.py
 
 check:
 	cd $(GO_DIR) && $(GO) test -count=1 ./...

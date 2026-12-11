@@ -1,192 +1,92 @@
-// XMSS (§7) — balanced Merkle tree of WOTS public keys.
-//
-// Per Kudinov & Nick, "Hash-based Signature Schemes for Bitcoin"
-// (IACR eprint 2025/2203, Revision 2025-12-05). An XMSS tree has
-// 2^Height leaves, each a compressed WOTS public key; internal
-// nodes are H(left, right) under Tree-type ADRS carrying the node's
-// height and index. The tree root is the XMSS public key.
-//
-// This file implements ONLY balanced XMSS with WOTS-TW leaves — the
-// flavor used by SPHINCS+ hypertrees and by SHRIMPS's compact /
-// fallback instances. The caterpillar-shaped unbalanced XMSS used
-// by SHRINCS (paper §B.3) is implemented separately in
-// `unbalanced_xmss.go` because it uses WOTS+C leaves and a different
-// auth-path geometry.
-
 package xmss
 
 import (
-	"errors"
-
 	"github.com/andrepatta/hashsig/go/internal/hash"
-	"github.com/andrepatta/hashsig/go/wotsc"
+	"github.com/andrepatta/hashsig/go/wotstw"
 )
 
-// XMSSParams binds a Merkle tree height to a WOTS parameter set.
-// Either WOTS-TW or WOTS+C is accepted; Sign and PKFromSig dispatch on
-// the WOTS.RBits flag. The unbalanced-caterpillar XMSS (§B.3) lives in
-// a separate type (UXMSSParams) because its auth-path geometry differs.
-type XMSSParams struct {
-	Height int
-	WOTS   wotsc.WOTSParams
-}
+const (
+	height = hash.SphxXmssHeight
 
-// Validate returns an error if the params are internally inconsistent.
-func (xp XMSSParams) Validate() error {
-	if xp.Height < 1 || xp.Height > 32 {
-		return errors.New("xmss: height out of range [1, 32]")
-	}
-	return nil
-}
+	// SignatureSize is the byte length of an XMSS signature: a WOTS-TW
+	// signature followed by the authentication path.
+	SignatureSize = hash.SphxXmssSignatureSize
+)
 
-// usesWOTSPlusC reports whether this instance signs leaves with WOTS+C.
-func (xp XMSSParams) usesWOTSPlusC() bool { return xp.WOTS.RBits != 0 }
-
-// NumLeaves returns 2^Height.
-func (xp XMSSParams) NumLeaves() int {
-	return 1 << uint(xp.Height)
-}
-
-// AuthPathSize returns the on-wire size in bytes of an XMSS auth path
-// (Height sibling hashes, each N bytes).
-func (xp XMSSParams) AuthPathSize() int {
-	return xp.Height * xp.WOTS.N
-}
-
-// SigSize is the total XMSS signature size: one WOTS-TW signature plus
-// a Height-long auth path.
-func (xp XMSSParams) SigSize() int {
-	return xp.WOTS.SigSize() + xp.AuthPathSize()
-}
-
-// leafPK builds the compressed WOTS-TW public key that lives at leaf
-// index `idx` of this XMSS tree, under the supplied tree `base` ADRS.
-func (xp XMSSParams) leafPK(p *hash.Params, skSeed []byte, base hash.ADRS, idx uint32) []byte {
-	leafBase := base.Clone()
-	leafBase.SetType(hash.AddrTypeWOTSHash)
-	leafBase.SetKeyPair(idx)
-	return xp.WOTS.WOTSGenPK(p, skSeed, leafBase)
-}
-
-// GenPK computes the XMSS root (n bytes). `base` carries the hypertree
-// layer and tree index; this function overwrites type and per-node
-// fields. Time/space are O(2^Height) — acceptable at Height ≤ 16.
-func (xp XMSSParams) GenPK(p *hash.Params, skSeed []byte, base hash.ADRS) ([]byte, error) {
-	if err := xp.Validate(); err != nil {
-		return nil, err
-	}
-	nLeaves := xp.NumLeaves()
-	level := make([][]byte, nLeaves)
-	hash.ParallelFill(nLeaves, func(i int) {
-		level[i] = xp.leafPK(p, skSeed, base, uint32(i))
+// subtree returns every node of the subtree rooted at (index, h): levels[k]
+// holds the 2^(h-k) nodes at height k, left to right.
+func subtree(c *hash.Ctx, skSeed []byte, index, h uint32, layer uint8, tree uint64) [][]hash.Node {
+	levels := make([][]hash.Node, h+1)
+	width := 1 << h
+	leaves := make([]hash.Node, width)
+	first := index << h
+	hash.ParallelFill(width, func(i int) {
+		leaves[i] = wotstw.PubkeyGen(c, skSeed, layer, tree, first+uint32(i))
 	})
-	for h := 1; h <= xp.Height; h++ {
-		half := len(level) / 2
-		next := make([][]byte, half)
-		for j := range half {
-			a := base.Clone()
-			a.SetType(hash.AddrTypeTree)
-			a.SetTreeHeight(uint32(h))
-			a.SetTreeIndex(uint32(j))
-			next[j] = p.H(a, level[2*j], level[2*j+1])
+	levels[0] = leaves
+	for k := uint32(1); k <= h; k++ {
+		prev := levels[k-1]
+		cur := make([]hash.Node, len(prev)/2)
+		base := (index << (h - k))
+		for j := range cur {
+			cur[j] = c.H(hash.XmssTree(layer, tree, k, base+uint32(j)), prev[2*j][:], prev[2*j+1][:])
 		}
-		level = next
+		levels[k] = cur
 	}
-	return level[0], nil
+	return levels
 }
 
-// Sign produces (WOTS-TW signature || auth path). The message is the
-// m-byte leaf payload to sign; idx selects the leaf.
-func (xp XMSSParams) Sign(p *hash.Params, skSeed, msg []byte, idx uint32, base hash.ADRS) ([]byte, error) {
-	if err := xp.Validate(); err != nil {
-		return nil, err
+// Node is xmss_node: the node at (nodeIndex, nodeHeight) of the XMSS tree
+// at (layer, tree). Requires nodeHeight <= SPHX_XMSS_HEIGHT and
+// nodeIndex < 2^(SPHX_XMSS_HEIGHT - nodeHeight).
+func Node(c *hash.Ctx, skSeed []byte, nodeIndex, nodeHeight uint32, layer uint8, tree uint64) hash.Node {
+	if nodeHeight > height || nodeIndex >= 1<<(height-nodeHeight) {
+		panic("xmss: node position out of range")
 	}
-	if int(idx) >= xp.NumLeaves() {
-		return nil, errors.New("xmss: leaf index out of range")
-	}
-	nLeaves := xp.NumLeaves()
-	leaves := make([][]byte, nLeaves)
-	hash.ParallelFill(nLeaves, func(i int) {
-		leaves[i] = xp.leafPK(p, skSeed, base, uint32(i))
-	})
-	// Extract auth path while walking up.
-	auth := make([]byte, xp.AuthPathSize())
-	level := leaves
-	cur := idx
-	for h := range xp.Height {
-		sibling := cur ^ 1
-		copy(auth[h*xp.WOTS.N:], level[sibling])
-		half := len(level) / 2
-		next := make([][]byte, half)
-		for j := range half {
-			a := base.Clone()
-			a.SetType(hash.AddrTypeTree)
-			a.SetTreeHeight(uint32(h + 1))
-			a.SetTreeIndex(uint32(j))
-			next[j] = p.H(a, level[2*j], level[2*j+1])
-		}
-		level = next
-		cur >>= 1
-	}
-	// Leaf signature at idx — dispatch WOTS-TW vs WOTS+C on RBits.
-	leafBase := base.Clone()
-	leafBase.SetType(hash.AddrTypeWOTSHash)
-	leafBase.SetKeyPair(idx)
-	var wsig []byte
-	var err error
-	if xp.usesWOTSPlusC() {
-		wsig, err = xp.WOTS.WOTSPlusCSign(p, skSeed, msg, leafBase)
-	} else {
-		wsig, err = xp.WOTS.WOTSSign(p, skSeed, msg, leafBase)
-	}
-	if err != nil {
-		return nil, err
-	}
-	return append(wsig, auth...), nil
+	levels := subtree(c, skSeed, nodeIndex, nodeHeight, layer, tree)
+	return levels[nodeHeight][0]
 }
 
-// PKFromSig recovers the candidate XMSS root from a signature. The
-// caller compares the returned value against the trusted public root.
-func (xp XMSSParams) PKFromSig(p *hash.Params, msg []byte, idx uint32, sig []byte, base hash.ADRS) ([]byte, error) {
-	if err := xp.Validate(); err != nil {
-		return nil, err
+// SignWithRoot is xmss_sign, also returning the tree root, which the
+// hypertree needs as the message of the next layer.
+func SignWithRoot(c *hash.Ctx, msg, skSeed []byte, keypair uint32, layer uint8, tree uint64) ([]byte, hash.Node) {
+	if keypair >= 1<<height {
+		panic("xmss: keypair index out of range")
 	}
-	if int(idx) >= xp.NumLeaves() {
-		return nil, errors.New("xmss: leaf index out of range")
+	levels := subtree(c, skSeed, 0, height, layer, tree)
+	sig := make([]byte, 0, SignatureSize)
+	sig = append(sig, wotstw.Sign(c, msg, skSeed, layer, tree, keypair)...)
+	for j := uint32(0); j < height; j++ {
+		sib := levels[j][(keypair>>j)^1]
+		sig = append(sig, sib[:]...)
 	}
-	if len(sig) != xp.SigSize() {
-		return nil, errors.New("xmss: wrong signature length")
+	return sig, levels[height][0]
+}
+
+// Sign is xmss_sign.
+func Sign(c *hash.Ctx, msg, skSeed []byte, keypair uint32, layer uint8, tree uint64) []byte {
+	sig, _ := SignWithRoot(c, msg, skSeed, keypair, layer, tree)
+	return sig
+}
+
+// PubkeyFromSig is xmss_pubkey_from_sig. sig must be SignatureSize bytes.
+func PubkeyFromSig(c *hash.Ctx, keypair uint32, sig, msg []byte, layer uint8, tree uint64) hash.Node {
+	if keypair >= 1<<height {
+		panic("xmss: keypair index out of range")
 	}
-	wotsLen := xp.WOTS.SigSize()
-	wsig := sig[:wotsLen]
-	auth := sig[wotsLen:]
-	leafBase := base.Clone()
-	leafBase.SetType(hash.AddrTypeWOTSHash)
-	leafBase.SetKeyPair(idx)
-	var leaf []byte
-	var err error
-	if xp.usesWOTSPlusC() {
-		leaf, err = xp.WOTS.WOTSPlusCPKFromSig(p, msg, wsig, leafBase)
-	} else {
-		leaf, err = xp.WOTS.WOTSPKFromSig(p, msg, wsig, leafBase)
+	if len(sig) != SignatureSize {
+		panic("xmss: signature has wrong length")
 	}
-	if err != nil {
-		return nil, err
-	}
-	node := leaf
-	cur := idx
-	for h := range xp.Height {
-		a := base.Clone()
-		a.SetType(hash.AddrTypeTree)
-		a.SetTreeHeight(uint32(h + 1))
-		a.SetTreeIndex(uint32(cur >> 1))
-		sib := auth[h*xp.WOTS.N : (h+1)*xp.WOTS.N]
-		if cur&1 == 0 {
-			node = p.H(a, node, sib)
+	node := wotstw.PubkeyFromSig(c, sig[:wotstw.SignatureSize], msg, layer, tree, keypair)
+	auth := sig[wotstw.SignatureSize:]
+	for k := uint32(0); k < height; k++ {
+		parent := hash.XmssTree(layer, tree, k+1, keypair>>(k+1))
+		sib := auth[k*hash.N : (k+1)*hash.N]
+		if (keypair>>k)&1 == 1 {
+			node = c.H(parent, sib, node[:])
 		} else {
-			node = p.H(a, sib, node)
+			node = c.H(parent, node[:], sib)
 		}
-		cur >>= 1
 	}
-	return node, nil
+	return node
 }

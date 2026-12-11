@@ -5,15 +5,10 @@
 // funds or production systems. Misuse of stateful hash-based signatures
 // (e.g. state reuse across devices) is catastrophic and silent.
 //
-// Package hash provides the SHA-256 / SHA-512 tweakable-hash family
-// (F, H, T_l, PRF, PRFmsg, Hmsg) and the ADRS address structure from
-// Kudinov & Nick, "Hash-based Signature Schemes for Bitcoin" (IACR
-// eprint 2025/2203, Revision 2025-12-05). This is the only package in
-// the module that imports crypto/sha256 and crypto/sha512; downstream
-// primitives (WOTS+C, XMSS, PORS+FP, SPHINCS+) compose against this
-// tweakable-hash interface.
-//
-// Parameters at L1: N = 16 bytes (hash output size), PKSeed is a
-// 16-byte public parameter carried by Params. The ADRS compressed
-// form (Bytes()) is 22 bytes per the SPHINCS+ SHA-256 instantiation.
+// Package hash holds the building blocks shared by every SHRINCS
+// component, as specified by the SHRINCS BIP: the parameter set and
+// derived constants, the 22-byte ADRS encoding, the SHA-256 tweakable
+// hash functions (F, H, T_sl, T_sf, T_k, H_grind), PRF, the message PRFs
+// (PRF_msg_sl, PRF_msg_sf, both HMAC-SHA256), the message digests
+// (H_msg_sl, H_msg_sf) and base_2b.
 package hash

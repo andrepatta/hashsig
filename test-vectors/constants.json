@@ -1,0 +1,187 @@
+{
+ "primitive": "constants",
+ "description": "Parameters and derived constants of the SHRINCS BIP.",
+ "source": "SHRINCS BIP draft v0.2.0 (bitcoin/bips#2407, head 7bfbd444c4dd), reference implementation bip-XXXX/impl/shrincs.py",
+ "cases": [
+  {
+   "name": "WOTS_C_CHAIN_BITS",
+   "value": 4
+  },
+  {
+   "name": "WOTS_TW_CHAIN_BITS",
+   "value": 4
+  },
+  {
+   "name": "SPHX_LAYER_COUNT",
+   "value": 5
+  },
+  {
+   "name": "SPHX_XMSS_HEIGHT",
+   "value": 9
+  },
+  {
+   "name": "SPHX_FORS_HEIGHT",
+   "value": 13
+  },
+  {
+   "name": "SPHX_FORS_COUNT",
+   "value": 10
+  },
+  {
+   "name": "FXMSS_HEIGHT",
+   "value": 255
+  },
+  {
+   "name": "BXMSS_MAX_DEPTH",
+   "value": 64
+  },
+  {
+   "name": "FXMSS_INDEX_BITS",
+   "value": 64
+  },
+  {
+   "name": "WOTS_TW_CHAIN_COUNT1",
+   "value": 32
+  },
+  {
+   "name": "WOTS_TW_CHECKSUM_MAX",
+   "value": 480
+  },
+  {
+   "name": "WOTS_TW_CHAIN_COUNT2",
+   "value": 3
+  },
+  {
+   "name": "WOTS_TW_CHAIN_COUNT",
+   "value": 35
+  },
+  {
+   "name": "WOTS_TW_CHAINS_SIZE",
+   "value": 560
+  },
+  {
+   "name": "WOTS_C_CHAIN_COUNT",
+   "value": 32
+  },
+  {
+   "name": "WOTS_C_CHAINS_SIZE",
+   "value": 512
+  },
+  {
+   "name": "WOTS_C_CONSTANT_SUM",
+   "value": 240
+  },
+  {
+   "name": "SPHX_XMSS_SIGNATURE_SIZE",
+   "value": 704
+  },
+  {
+   "name": "HYPERTREE_SIGNATURE_SIZE",
+   "value": 3520
+  },
+  {
+   "name": "FXMSS_SIGNATURE_SIZE_MIN",
+   "value": 530
+  },
+  {
+   "name": "FXMSS_SIGNATURE_SIZE_MAX",
+   "value": 4594
+  },
+  {
+   "name": "SHRINCS_SF_SIGNATURE_SIZE_MIN",
+   "value": 548
+  },
+  {
+   "name": "SHRINCS_SF_SIGNATURE_SIZE_MAX",
+   "value": 4619
+  },
+  {
+   "name": "FORS_DIGEST_SIZE",
+   "value": 17
+  },
+  {
+   "name": "FORS_SIGNATURE_SIZE",
+   "value": 2240
+  },
+  {
+   "name": "SPHX_TREE_INDEX_BITS",
+   "value": 36
+  },
+  {
+   "name": "SPHX_DIGEST_TREE_INDEX_SIZE",
+   "value": 5
+  },
+  {
+   "name": "SPHX_DIGEST_LEAF_INDEX_SIZE",
+   "value": 2
+  },
+  {
+   "name": "SPHX_DIGEST_PREFIX_SIZE",
+   "value": 24
+  },
+  {
+   "name": "SPHX_SIGNATURE_SIZE",
+   "value": 5776
+  },
+  {
+   "name": "SHRINCS_SL_SIGNATURE_SIZE",
+   "value": 5777
+  },
+  {
+   "name": "FXMSS_SHAPE_UNBALANCED",
+   "value": 0
+  },
+  {
+   "name": "FXMSS_SHAPE_BALANCED",
+   "value": 1
+  },
+  {
+   "name": "SL_WOTS_TW_HASH",
+   "value": 0
+  },
+  {
+   "name": "SL_WOTS_TW_PK",
+   "value": 1
+  },
+  {
+   "name": "SL_XMSS_TREE",
+   "value": 2
+  },
+  {
+   "name": "SL_FORS_TREE",
+   "value": 3
+  },
+  {
+   "name": "SL_FORS_ROOTS",
+   "value": 4
+  },
+  {
+   "name": "SL_WOTS_TW_PRF",
+   "value": 5
+  },
+  {
+   "name": "SL_FORS_PRF",
+   "value": 6
+  },
+  {
+   "name": "SF_WOTS_C_HASH",
+   "value": 16
+  },
+  {
+   "name": "SF_WOTS_C_PK",
+   "value": 17
+  },
+  {
+   "name": "SF_FXMSS_TREE",
+   "value": 18
+  },
+  {
+   "name": "SF_WOTS_C_PRF",
+   "value": 21
+  },
+  {
+   "name": "SF_WOTS_C_GRIND",
+   "value": 22
+  }
+ ]
+}
