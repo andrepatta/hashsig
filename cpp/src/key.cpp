@@ -59,6 +59,35 @@ CounterState Advance(std::uint64_t counter)
     if (counter == std::numeric_limits<std::uint64_t>::max()) return {counter, true};
     return {counter + 1, false};
 }
+
+// StateLock holds the exclusive lock of a state::LockableStateIO for the
+// length of one read-then-write of the state. For any other StateIO it does
+// nothing, and the caller is serialized by the StatefulKey mutex only.
+class StateLock
+{
+public:
+    explicit StateLock(state::StateIO* io) : lockable_(dynamic_cast<state::LockableStateIO*>(io))
+    {
+        if (lockable_ != nullptr) {
+            status_ = lockable_->Lock();
+            if (!status_) lockable_ = nullptr;
+        }
+    }
+    StateLock(const StateLock&) = delete;
+    StateLock& operator=(const StateLock&) = delete;
+    ~StateLock() { Release(); }
+
+    const Status& status() const { return status_; }
+    void Release()
+    {
+        if (lockable_ != nullptr) lockable_->Unlock();
+        lockable_ = nullptr;
+    }
+
+private:
+    state::LockableStateIO* lockable_;
+    Status status_{Ok()};
+};
 } // namespace detail
 
 StatefulKey::StatefulKey(const KeyPair& kp, Structure st, std::shared_ptr<state::StateIO> io)
@@ -79,6 +108,13 @@ Result<std::unique_ptr<StatefulKey>> StatefulKey::Create(ByteSpan seed, Structur
     if (!kp) return kp.error();
     std::unique_ptr<StatefulKey> k(new StatefulKey(kp.value(), st, std::move(io)));
     MemoryCleanse(kp.value().sk.data(), SECRET_KEY_SIZE);
+    // Check again and write under the state lock, so that two creators of
+    // one state cannot both start at counter 0.
+    detail::StateLock state_lock(k->io_.get());
+    if (!state_lock.status()) return state_lock.status().error();
+    auto recheck = k->io_->Read();
+    if (recheck) return Error::StateExists;
+    if (recheck.error() != Error::NotFound) return recheck.error();
     if (auto w = k->WriteState(0, 0); !w) return w.error();
     return k;
 }
@@ -145,6 +181,10 @@ Result<Bytes> StatefulKey::Sign(ByteSpan msg, ByteSpan ctx)
     if (ctx.size() > MAX_CONTEXT_LEN) return Error::ContextTooLong;
     std::lock_guard<std::mutex> lock(mu_);
 
+    // Read, advance and store under the state lock: no other holder of the
+    // state, in this process or another, can read the same counter.
+    detail::StateLock state_lock(io_.get());
+    if (!state_lock.status()) return state_lock.status().error();
     auto cur = ReadState();
     if (!cur) return cur.error();
     const CounterState s = cur.value();
@@ -152,8 +192,11 @@ Result<Bytes> StatefulKey::Sign(ByteSpan msg, ByteSpan ctx)
         // Store, then sign.
         const CounterState next = detail::Advance(s.counter);
         if (auto w = WriteState(next.counter, next.exhausted ? STATE_FLAG_EXHAUSTED : 0); !w) return w.error();
+        // The counter is consumed for good; signing needs no lock.
+        state_lock.Release();
         return shrincs::Sign(msg, ctx, sk_, s.counter, std::nullopt);
     }
+    state_lock.Release();
     return SignStateless(msg, ctx, sk_);
 }
 

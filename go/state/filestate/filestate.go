@@ -15,6 +15,12 @@
 // A crash between steps 3 and 4 may, on some filesystems, present the
 // rename as un-applied after reboot — Read then sees the old body,
 // which is safe (counters never go backwards).
+//
+// Cross-process exclusion: FileStateIO is a state.Locker. Lock takes an
+// exclusive flock on "<path>.lock" (the name advisorylock suggests, so
+// both mechanisms exclude each other), which shrincs.StatefulKey holds
+// across each read-advance-write of the counter. Two processes that open
+// the same state file therefore never sign with the same counter.
 
 package filestate
 
@@ -24,9 +30,21 @@ import (
 	"hash/crc32"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/andrepatta/hashsig/go/state"
 )
+
+// ErrLockContended is returned by Lock when another holder still owns
+// the lock after LockWait.
+var ErrLockContended = errors.New("filestate: state lock is held by another holder")
+
+// ErrUnsupportedPlatform is returned by Lock on platforms without
+// advisory-lock support in Go's stdlib.
+var ErrUnsupportedPlatform = errors.New("filestate: platform has no advisory lock support")
+
+// LockWait is how long Lock waits for another holder before giving up.
+const LockWait = 10 * time.Second
 
 // New returns a filesystem-backed StateIO at path, or nil if path is
 // empty. The stateful key constructors reject a nil StateIO.
@@ -42,6 +60,55 @@ func New(path string) state.StateIO {
 // write-then-rename with parent-dir fsync.
 type FileStateIO struct {
 	Path string
+
+	lockFile *os.File
+}
+
+// Lock takes an exclusive advisory lock (flock) on "<Path>.lock",
+// creating the parent directory and the lock file if needed. It waits up
+// to LockWait for another holder and then returns ErrLockContended. It
+// polls rather than blocks, so that a holder which never lets go (an
+// advisorylock.AdvisoryLockIO on the same lock file, say) makes signing
+// fail instead of hang. It is not reentrant: StatefulKey serializes its
+// calls.
+func (f *FileStateIO) Lock() error {
+	if f == nil || f.Path == "" {
+		return errors.New("filestate: nil or empty FileStateIO")
+	}
+	if f.lockFile != nil {
+		return errors.New("filestate: Lock on a locked FileStateIO")
+	}
+	if err := os.MkdirAll(filepath.Dir(f.Path), 0o700); err != nil {
+		return err
+	}
+	lf, err := os.OpenFile(f.Path+".lock", os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return err
+	}
+	deadline := time.Now().Add(LockWait)
+	for {
+		err := tryLockExclusive(lf)
+		if err == nil {
+			f.lockFile = lf
+			return nil
+		}
+		if !errors.Is(err, ErrLockContended) || !time.Now().Before(deadline) {
+			lf.Close()
+			return err
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
+// Unlock releases the lock taken by Lock. Closing the descriptor
+// releases the flock.
+func (f *FileStateIO) Unlock() error {
+	if f == nil || f.lockFile == nil {
+		return nil
+	}
+	lf := f.lockFile
+	f.lockFile = nil
+	return lf.Close()
 }
 
 // Read loads and CRC-verifies the file body. Returns os.ErrNotExist

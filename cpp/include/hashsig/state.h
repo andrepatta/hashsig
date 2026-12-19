@@ -52,6 +52,27 @@ public:
     virtual Status Write(ByteSpan data) = 0;
 };
 
+// LockableStateIO is a StateIO whose read-then-write sequences can be made
+// exclusive against every other holder of the same stored state, in this
+// process or another. shrincs::StatefulKey takes the lock around each
+// read-advance-write of the counter (and around creation), so two holders
+// of one state can never be handed the same counter.
+//
+// Contract:
+//   - Lock returns Ok() once the caller is the only holder; it may wait a
+//     bounded time and then fail with Error::LockContended. On failure the
+//     lock is not held.
+//   - Unlock releases the lock. It is only called after a successful Lock.
+//
+// A StateIO which is not lockable keeps the previous behavior: signing is
+// serialized within one StatefulKey only.
+class LockableStateIO : public StateIO
+{
+public:
+    virtual Status Lock() = 0;
+    virtual void Unlock() = 0;
+};
+
 // Crc32 is CRC-32/IEEE (the polynomial of zlib and Go's hash/crc32).
 std::uint32_t Crc32(ByteSpan data);
 

@@ -47,8 +47,11 @@ struct CounterState {
 //
 // Before each stateful signature it durably records the next counter (or,
 // at the end of the 64-bit counter range, a record of exhaustion), and only
-// then signs. Signing is serialized per key; wrap the StateIO in
-// advisorylock::AdvisoryLockIO to exclude other processes.
+// then signs. Signing is serialized per key. If the StateIO is a
+// state::LockableStateIO (filestate::FileStateIO is), the counter is read,
+// advanced and stored under its lock, so other processes holding the same
+// state never get the same counter; wrap the StateIO in
+// advisorylock::AdvisoryLockIO to keep other processes out altogether.
 class StatefulKey
 {
 public:

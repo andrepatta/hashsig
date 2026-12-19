@@ -175,8 +175,13 @@ signatures forge. `StatefulKey` implements the BIP's requirements
    existing state; opening one refuses to run without it and checks the
    stored public key against the seed. A key whose state is lost signs
    through `RestoredKey`, which has no stateful path.
-4. **Serialized signing.** Signing on one key is mutually exclusive; wrap
-   the `StateIO` in the advisory lock to exclude other processes.
+4. **Serialized signing.** Signing on one key is mutually exclusive. With
+   `filestate`, the counter is read, advanced and stored under an
+   exclusive lock on `<path>.lock`, so several processes that open the
+   same state file never sign with the same counter, and only one of them
+   can create it. Wrap the `StateIO` in the advisory lock to keep other
+   processes out altogether. A custom `StateIO` gets the same protection
+   by implementing `Locker` (Go) or `LockableStateIO` (C++).
 5. **Durable storage.** `filestate` writes to a temporary file, fsyncs,
    renames and fsyncs the directory; a CRC32 trailer catches corruption.
 
