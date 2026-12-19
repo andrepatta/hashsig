@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"encoding/hex"
 	"errors"
+	"io"
 	"io/fs"
 	"math"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -311,5 +313,168 @@ func TestSignRejectsLongContext(t *testing.T) {
 	ctr := uint64(0)
 	if _, err := Sign(nil, make([]byte, 256), sk, &ctr, nil); !errors.Is(err, ErrContextTooLong) {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+// The two tests below run this test binary again as helper processes, each
+// of which opens the same state file with its own FileStateIO and
+// StatefulKey, as separate wallet processes would. HASHSIG_HELPER selects
+// the helper's role; without it the helper test is skipped.
+const (
+	helperProcs = 4
+	helperSigs  = 25
+)
+
+func TestHelperProcess(t *testing.T) {
+	mode := os.Getenv("HASHSIG_HELPER")
+	if mode == "" {
+		t.Skip("helper process for the cross-process tests")
+	}
+	path := os.Getenv("HASHSIG_HELPER_STATE")
+	switch mode {
+	case "sign":
+		k, err := OpenStatefulKey(testSeed(21), filestate.New(path))
+		if err != nil {
+			os.Exit(2)
+		}
+		// Wait for the parent to close stdin, so every helper starts together.
+		if _, err := io.ReadAll(os.Stdin); err != nil {
+			os.Exit(3)
+		}
+		out := make([]byte, 0, helperSigs)
+		for i := 0; i < helperSigs; i++ {
+			sig, err := k.Sign([]byte{os.Getenv("HASHSIG_HELPER_ID")[0], byte(i)}, nil)
+			if err != nil {
+				os.Exit(4)
+			}
+			out = append(out, sig[0])
+		}
+		if _, err := os.Stdout.Write([]byte(hex.EncodeToString(out))); err != nil {
+			os.Exit(5)
+		}
+		os.Exit(0)
+	case "create":
+		if _, err := io.ReadAll(os.Stdin); err != nil {
+			os.Exit(3)
+		}
+		_, err := NewStatefulKey(testSeed(22), Unbalanced(8), filestate.New(path))
+		switch {
+		case err == nil:
+			os.Exit(0)
+		case errors.Is(err, ErrStateExists):
+			os.Exit(10)
+		default:
+			os.Exit(4)
+		}
+	}
+	os.Exit(6)
+}
+
+// startHelpers starts helperProcs helper processes in the given mode and
+// releases them at the same moment. It returns each helper's stdout and
+// exit code.
+func startHelpers(t *testing.T, mode, path string) (outs [][]byte, codes []int) {
+	t.Helper()
+	type helper struct {
+		cmd   *exec.Cmd
+		stdin io.WriteCloser
+		out   *bytes.Buffer
+	}
+	var hs []helper
+	for p := 0; p < helperProcs; p++ {
+		cmd := exec.Command(os.Args[0], "-test.run=^TestHelperProcess$")
+		cmd.Env = append(os.Environ(), "HASHSIG_HELPER="+mode, "HASHSIG_HELPER_STATE="+path,
+			"HASHSIG_HELPER_ID="+string(rune('a'+p)))
+		stdin, err := cmd.StdinPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := &bytes.Buffer{}
+		cmd.Stdout = out
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		hs = append(hs, helper{cmd, stdin, out})
+	}
+	for _, h := range hs {
+		h.stdin.Close()
+	}
+	for _, h := range hs {
+		code := 0
+		if err := h.cmd.Wait(); err != nil {
+			var ee *exec.ExitError
+			if !errors.As(err, &ee) {
+				t.Fatal(err)
+			}
+			code = ee.ExitCode()
+		}
+		outs = append(outs, h.out.Bytes())
+		codes = append(codes, code)
+	}
+	return outs, codes
+}
+
+// Several processes sign with the same state file at the same moment. No
+// counter may be handed out twice. For an unbalanced tree the first
+// signature byte (the leaf height) identifies the counter.
+func TestFileStateExcludesOtherProcesses(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "key.state")
+	if _, err := NewStatefulKey(testSeed(21), Unbalanced(200), filestate.New(path)); err != nil {
+		t.Fatal(err)
+	}
+	outs, codes := startHelpers(t, "sign", path)
+	seen := map[byte]bool{}
+	total := 0
+	for i, out := range outs {
+		if codes[i] != 0 {
+			t.Errorf("helper %d exited with %d", i, codes[i])
+		}
+		heights, err := hex.DecodeString(string(out))
+		if err != nil {
+			t.Fatalf("helper %d output: %v", i, err)
+		}
+		for _, h := range heights {
+			if h == FxmssHeight {
+				t.Errorf("helper %d signed statelessly", i)
+			}
+			if seen[h] {
+				t.Errorf("one-time leaf at height %d signed twice", h)
+			}
+			seen[h] = true
+			total++
+		}
+	}
+	if total != helperProcs*helperSigs {
+		t.Errorf("%d signatures, want %d", total, helperProcs*helperSigs)
+	}
+	k, err := OpenStatefulKey(testSeed(21), filestate.New(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctr, _, err := k.Counter()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ctr != helperProcs*helperSigs {
+		t.Errorf("counter %d, want %d", ctr, helperProcs*helperSigs)
+	}
+}
+
+// Two processes creating a key over the same state file cannot both start
+// at counter 0: exactly one creation succeeds.
+func TestFileStateCreateIsExclusive(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "key.state")
+	_, codes := startHelpers(t, "create", path)
+	created, refused := 0, 0
+	for _, c := range codes {
+		switch c {
+		case 0:
+			created++
+		case 10:
+			refused++
+		}
+	}
+	if created != 1 || refused != helperProcs-1 {
+		t.Errorf("created %d, refused %d (exit codes %v); want 1 and %d", created, refused, codes, helperProcs-1)
 	}
 }

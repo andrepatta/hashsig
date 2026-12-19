@@ -57,7 +57,10 @@ func GenerateSeed() ([]byte, error) {
 // Before each stateful signature it durably records the next counter (or,
 // at the end of the 64-bit counter range, a record of exhaustion), and
 // only then signs (BIP "On Managing State"). Signing is serialized per
-// key; wrap the StateIO in advisorylock to exclude other processes.
+// key. If the StateIO is a state.Locker (filestate is), the counter is
+// read, advanced and stored under its lock, so other processes holding
+// the same state never get the same counter; wrap the StateIO in
+// advisorylock to keep other processes out altogether.
 type StatefulKey struct {
 	mu        sync.Mutex
 	sk        []byte
@@ -84,10 +87,38 @@ func NewStatefulKey(seed []byte, st Structure, io state.StateIO) (*StatefulKey, 
 		return nil, err
 	}
 	k := &StatefulKey{sk: sk, pk: pk, structure: st, io: io}
+	// Check again and write under the state lock, so that two creators of
+	// one state cannot both start at counter 0.
+	unlock, err := lockState(io)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	if _, err := io.Read(); err == nil {
+		return nil, ErrStateExists
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
 	if err := k.write(0, 0); err != nil {
 		return nil, err
 	}
 	return k, nil
+}
+
+// lockState takes the exclusive lock of a state.Locker for the length of
+// one read-then-write of the state and returns the function releasing it.
+// For any other StateIO it does nothing, and the caller is serialized by
+// the StatefulKey mutex only.
+func lockState(io state.StateIO) (unlock func(), err error) {
+	l, ok := io.(state.Locker)
+	if !ok {
+		return func() {}, nil
+	}
+	if err := l.Lock(); err != nil {
+		return nil, err
+	}
+	var once sync.Once
+	return func() { once.Do(func() { _ = l.Unlock() }) }, nil
 }
 
 // OpenStatefulKey resumes the key whose state io holds. It regenerates
@@ -169,6 +200,13 @@ func (k *StatefulKey) Sign(msg, ctx []byte) ([]byte, error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 
+	// Read, advance and store under the state lock: no other holder of the
+	// state, in this process or another, can read the same counter.
+	unlock, err := lockState(k.io)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
 	ctr, exhausted, err := k.read()
 	if err != nil {
 		return nil, err
@@ -179,9 +217,12 @@ func (k *StatefulKey) Sign(msg, ctx []byte) ([]byte, error) {
 			if err := k.write(advance(ctr)); err != nil {
 				return nil, err
 			}
+			// The counter is consumed for good; signing needs no lock.
+			unlock()
 			return Sign(msg, ctx, k.sk, &ctr, nil)
 		}
 	}
+	unlock()
 	return signStateless(msg, ctx, k.sk)
 }
 

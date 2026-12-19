@@ -48,6 +48,24 @@ type StateIO interface {
 	Write(data []byte) error
 }
 
+// Locker is implemented by a StateIO whose read-then-write sequences can
+// be made exclusive against every other holder of the same stored state,
+// in this process or another. shrincs.StatefulKey takes the lock around
+// each read-advance-write of the counter (and around creation), so two
+// holders of one state can never be handed the same counter.
+//
+// Contract:
+//   - Lock returns nil once the caller is the only holder; it may wait a
+//     bounded time and then fail. On failure the lock is not held.
+//   - Unlock releases the lock. It is only called after a successful Lock.
+//
+// A StateIO which is not a Locker keeps the previous behavior: signing
+// is serialized within one StatefulKey only.
+type Locker interface {
+	Lock() error
+	Unlock() error
+}
+
 // AppendCRC returns body with its CRC32-IEEE trailer appended. Exposed
 // so custom StateIO implementations can produce the same on-disk wire
 // shape, keeping the CRC trailer protective even when the bytes live

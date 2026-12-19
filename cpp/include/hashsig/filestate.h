@@ -19,6 +19,12 @@
 // after reboot: Read then sees the old body. That is safe for a counter
 // written before each signature, because the signature from the lost update
 // was never released.
+//
+// Cross-process exclusion: FileStateIO is a state::LockableStateIO. Lock
+// takes an exclusive flock on "<path>.lock" (the name advisorylock suggests,
+// so both mechanisms exclude each other), which shrincs::StatefulKey holds
+// across each read-advance-write of the counter. Two processes that open the
+// same state file therefore never sign with the same counter.
 
 #ifndef HASHSIG_FILESTATE_H
 #define HASHSIG_FILESTATE_H
@@ -32,10 +38,13 @@ namespace hashsig::filestate {
 
 // FileStateIO stores the body with a CRC32-IEEE trailer, written
 // atomically via write-then-rename with a parent-directory fsync.
-class FileStateIO final : public state::StateIO
+class FileStateIO final : public state::LockableStateIO
 {
 public:
     explicit FileStateIO(std::string path) : path_(std::move(path)) {}
+    FileStateIO(const FileStateIO&) = delete;
+    FileStateIO& operator=(const FileStateIO&) = delete;
+    ~FileStateIO() override;
 
     const std::string& path() const { return path_; }
 
@@ -47,8 +56,20 @@ public:
     // Write calls WriteFile.
     Status Write(ByteSpan data) override;
 
+    // Lock takes an exclusive advisory lock (flock) on "<path>.lock",
+    // creating the parent directory and the lock file if needed. It waits up
+    // to LOCK_WAIT_MS for another holder and then fails with
+    // Error::LockContended; Error::Unsupported on platforms without flock.
+    // It is not reentrant: StatefulKey serializes its calls.
+    Status Lock() override;
+    void Unlock() override;
+
+    // How long Lock waits for another holder before giving up.
+    static constexpr int LOCK_WAIT_MS = 10000;
+
 private:
     std::string path_;
+    int lock_fd_{-1};
 };
 
 // New returns a FileStateIO at path.

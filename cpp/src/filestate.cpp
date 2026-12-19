@@ -8,7 +8,13 @@
 
 #include <fcntl.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
+
+#if defined(__unix__) || defined(__APPLE__)
+#include <sys/file.h>
+#define HASHSIG_HAVE_FLOCK 1
+#endif
 
 namespace hashsig::filestate {
 namespace {
@@ -67,6 +73,52 @@ Status FileStateIO::Write(ByteSpan data)
 {
     if (path_.empty()) return Error::InvalidArgument;
     return WriteFile(path_, data);
+}
+
+FileStateIO::~FileStateIO() { Unlock(); }
+
+Status FileStateIO::Lock()
+{
+    if (path_.empty() || lock_fd_ >= 0) return Error::InvalidArgument;
+#ifdef HASHSIG_HAVE_FLOCK
+    const std::string dir = ParentDir(path_);
+    std::error_code ec;
+    if (!std::filesystem::exists(dir, ec)) {
+        std::filesystem::create_directories(dir, ec);
+        if (ec) return Error::Io;
+        std::filesystem::permissions(dir, std::filesystem::perms::owner_all, ec);
+    }
+    const std::string lock_path = path_ + ".lock";
+    const int fd = ::open(lock_path.c_str(), O_CREAT | O_RDWR | O_CLOEXEC, 0600);
+    if (fd < 0) return Error::Io;
+    // Poll rather than block, so that a holder which never lets go (an
+    // advisorylock::AdvisoryLockIO on the same lock file, say) makes signing
+    // fail instead of hang.
+    for (int waited_ms = 0;; ++waited_ms) {
+        if (::flock(fd, LOCK_EX | LOCK_NB) == 0) break;
+        const int err = errno;
+        if (err == EINTR) continue;
+        if ((err != EWOULDBLOCK && err != EAGAIN) || waited_ms >= LOCK_WAIT_MS) {
+            ::close(fd);
+            return (err == EWOULDBLOCK || err == EAGAIN) ? Error::LockContended : Error::Io;
+        }
+        const struct timespec ts{0, 1000000};
+        ::nanosleep(&ts, nullptr);
+    }
+    lock_fd_ = fd;
+    return Ok();
+#else
+    return Error::Unsupported;
+#endif
+}
+
+void FileStateIO::Unlock()
+{
+    if (lock_fd_ < 0) return;
+    const int fd = lock_fd_;
+    lock_fd_ = -1;
+    // Closing the descriptor releases the flock.
+    ::close(fd);
 }
 
 std::shared_ptr<state::StateIO> New(std::string path) { return std::make_shared<FileStateIO>(std::move(path)); }

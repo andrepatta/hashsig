@@ -15,6 +15,7 @@
 #include <set>
 #include <thread>
 
+#include <sys/wait.h>
 #include <unistd.h>
 
 using namespace hashsig;
@@ -301,6 +302,108 @@ TEST(stateful_key_with_file_state)
     auto ctr = k2.value()->Counter();
     REQUIRE(ctr.ok());
     CHECK(ctr.value().counter == 1);
+    std::filesystem::remove_all(dir);
+}
+
+// Several processes open the same state file, each with its own FileStateIO
+// and StatefulKey as separate wallet processes would, and sign at the same
+// moment. No counter may be handed out twice. For an unbalanced tree the
+// first signature byte (the leaf height) identifies the counter.
+TEST(file_state_excludes_other_processes)
+{
+    constexpr int PROCS = 4;
+    constexpr int SIGS = 25;
+    auto dir = TempDir("procs");
+    const std::string path = (dir / "key.state").string();
+    {
+        auto k = StatefulKey::Create(TestSeed(21), Structure::Unbalanced(200), filestate::New(path));
+        REQUIRE(k.ok());
+    }
+    int start[2];
+    int out[2];
+    REQUIRE(::pipe(start) == 0);
+    REQUIRE(::pipe(out) == 0);
+    std::vector<pid_t> children;
+    for (int p = 0; p < PROCS; ++p) {
+        const pid_t pid = ::fork();
+        REQUIRE(pid >= 0);
+        if (pid == 0) {
+            ::close(start[1]);
+            ::close(out[0]);
+            auto k = StatefulKey::Open(TestSeed(21), filestate::New(path));
+            if (!k.ok()) ::_exit(2);
+            char go;
+            if (::read(start[0], &go, 1) != 0) ::_exit(3); // wait for the parent to close the pipe
+            for (int i = 0; i < SIGS; ++i) {
+                const Bytes msg{static_cast<std::uint8_t>(p), static_cast<std::uint8_t>(i)};
+                auto sig = k.value()->Sign(msg, {});
+                if (!sig.ok()) ::_exit(4);
+                if (::write(out[1], sig.value().data(), 1) != 1) ::_exit(5);
+            }
+            ::_exit(0);
+        }
+        children.push_back(pid);
+    }
+    ::close(start[0]);
+    ::close(out[1]);
+    ::close(start[1]); // every child starts signing now
+    std::vector<std::uint8_t> heights;
+    std::uint8_t b;
+    while (::read(out[0], &b, 1) == 1) heights.push_back(b);
+    ::close(out[0]);
+    for (pid_t pid : children) {
+        int status = 0;
+        REQUIRE(::waitpid(pid, &status, 0) == pid);
+        CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    }
+    CHECK(heights.size() == static_cast<std::size_t>(PROCS * SIGS));
+    const std::set<std::uint8_t> distinct(heights.begin(), heights.end());
+    CHECK(distinct.size() == heights.size());   // no one-time leaf signed twice
+    CHECK(distinct.count(FXMSS_HEIGHT) == 0);   // all on the stateful path
+    auto k = StatefulKey::Open(TestSeed(21), filestate::New(path));
+    REQUIRE(k.ok());
+    auto ctr = k.value()->Counter();
+    REQUIRE(ctr.ok());
+    CHECK(ctr.value().counter == static_cast<std::uint64_t>(PROCS * SIGS));
+    std::filesystem::remove_all(dir);
+}
+
+// Two processes creating a key over the same state file cannot both start
+// at counter 0: exactly one creation succeeds.
+TEST(file_state_create_is_exclusive)
+{
+    constexpr int PROCS = 4;
+    auto dir = TempDir("create");
+    const std::string path = (dir / "key.state").string();
+    int start[2];
+    REQUIRE(::pipe(start) == 0);
+    std::vector<pid_t> children;
+    for (int p = 0; p < PROCS; ++p) {
+        const pid_t pid = ::fork();
+        REQUIRE(pid >= 0);
+        if (pid == 0) {
+            ::close(start[1]);
+            char go;
+            if (::read(start[0], &go, 1) != 0) ::_exit(3);
+            auto k = StatefulKey::Create(TestSeed(22), Structure::Unbalanced(8), filestate::New(path));
+            if (k.ok()) ::_exit(0);
+            ::_exit(k.error() == Error::StateExists ? 10 : 4);
+        }
+        children.push_back(pid);
+    }
+    ::close(start[0]);
+    ::close(start[1]);
+    int created = 0;
+    int refused = 0;
+    for (pid_t pid : children) {
+        int status = 0;
+        REQUIRE(::waitpid(pid, &status, 0) == pid);
+        REQUIRE(WIFEXITED(status));
+        if (WEXITSTATUS(status) == 0) ++created;
+        if (WEXITSTATUS(status) == 10) ++refused;
+    }
+    CHECK(created == 1);
+    CHECK(refused == PROCS - 1);
     std::filesystem::remove_all(dir);
 }
 
