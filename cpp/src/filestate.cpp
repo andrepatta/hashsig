@@ -99,13 +99,14 @@ Status WriteFile(const std::string& path, ByteSpan body)
         ::unlink(tmp.c_str());
         return Error::Io;
     }
-    // fsync the parent directory so the rename is durable. Best-effort: some
-    // filesystems (e.g. tmpfs) reject fsync on directories.
+    // The rename is durable only once the parent directory is synced. Until
+    // then a crash can bring back the old body after the caller has already
+    // signed with the counter it held, so a failure here is a failed write.
     const int dfd = ::open(dir.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-    if (dfd >= 0) {
-        (void)::fsync(dfd);
-        ::close(dfd);
-    }
+    if (dfd < 0) return Error::Io;
+    const int rc = ::fsync(dfd);
+    ::close(dfd);
+    if (rc != 0) return Error::Io;
     return Ok();
 }
 

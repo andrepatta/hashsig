@@ -14,11 +14,12 @@
 //  3. rename tmp -> path
 //  4. fsync the parent directory (so the rename reaches the disk too)
 //
-// A crash before step 3 leaves only the untracked tmp file. A crash between
-// steps 3 and 4 may, on some filesystems, present the rename as unapplied
-// after reboot: Read then sees the old body. That is safe for a counter
-// written before each signature, because the signature from the lost update
-// was never released.
+// Write returns success only after all four steps complete, so a caller
+// that signs after Write returns (StatefulKey does) signs only once the
+// counter advance is durable. A crash before Write returns leaves the old
+// body or the new one, never a partial write; either is safe, because
+// nothing has been signed with the counter being stored yet. If any step
+// fails, Write returns Error::Io and the caller must not sign.
 
 #ifndef HASHSIG_FILESTATE_H
 #define HASHSIG_FILESTATE_H

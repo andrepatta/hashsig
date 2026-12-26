@@ -11,10 +11,13 @@
 //  3. rename tmp -> path
 //  4. fsync the parent directory (so the rename hits disk too)
 //
-// A crash anywhere before step 3 leaves only the (untracked) tmp file.
-// A crash between steps 3 and 4 may, on some filesystems, present the
-// rename as un-applied after reboot — Read then sees the old body,
-// which is safe (counters never go backwards).
+// Write returns nil only after all four steps succeed, so a caller that
+// signs after Write returns (shrincs.StatefulKey does) never signs with
+// a counter whose advance a crash could still undo. A crash before Write
+// returns leaves the old body or the new one, never a partial write;
+// either is safe, because nothing has been signed with the counter being
+// stored yet. If any step fails, Write returns the error and the caller
+// must not sign.
 
 package filestate
 
@@ -27,6 +30,11 @@ import (
 
 	"github.com/andrepatta/hashsig/go/state"
 )
+
+// ErrUnsupportedPlatform is returned by WriteFile on platforms where it
+// cannot flush a directory to make the rename durable: currently anything
+// outside the Go unix and windows build-constraint groups.
+var ErrUnsupportedPlatform = errors.New("filestate: platform has no durable commit support")
 
 // New returns a filesystem-backed StateIO at path, or nil if path is
 // empty. The stateful key constructors reject a nil StateIO.
@@ -78,6 +86,10 @@ func (f *FileStateIO) Write(data []byte) error {
 
 // WriteFile writes body to path durably with a CRC32 trailer.
 func WriteFile(path string, body []byte) error {
+	return writeFile(path, body, commitFile)
+}
+
+func writeFile(path string, body []byte, commit func(tmp, path string) error) error {
 	if path == "" {
 		return errors.New("filestate: empty path")
 	}
@@ -105,20 +117,11 @@ func WriteFile(path string, body []byte) error {
 		os.Remove(tmp)
 		return err
 	}
-	if err := os.Rename(tmp, path); err != nil {
-		os.Remove(tmp)
-		return err
-	}
-	// fsync parent dir so the rename is durable. Best-effort: some
-	// filesystems (e.g. tmpfs in CI) reject Sync on directories with
-	// EINVAL — treat that as benign.
-	dir, err := os.Open(filepath.Dir(path))
-	if err != nil {
-		return nil
-	}
-	defer dir.Close()
-	_ = dir.Sync()
-	return nil
+	// commit atomically renames tmp -> path and makes the rename durable.
+	// Until the parent directory is synced, a crash can bring back the old
+	// body after the caller has already signed with the counter it held, so
+	// any failure here is a failed write.
+	return commit(tmp, path)
 }
 
 // ReadFile reads path and verifies the CRC32 trailer against the

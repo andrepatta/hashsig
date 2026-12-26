@@ -178,7 +178,11 @@ signatures forge. `StatefulKey` implements the BIP's requirements
 4. **Serialized signing.** Signing on one key is mutually exclusive; wrap
    the `StateIO` in the advisory lock to exclude other processes.
 5. **Durable storage.** `filestate` writes to a temporary file, fsyncs,
-   renames and fsyncs the directory; a CRC32 trailer catches corruption.
+   renames and fsyncs the directory; a failure at any step fails the
+   write, so nothing is signed. A CRC32 trailer catches corruption. On
+   Windows, Go's `filestate` takes the same steps, but Microsoft does not
+   document what flushing a directory guarantees for a rename, as Linux
+   does for `fsync`; rely on it with more caution than on Linux.
 
 A filesystem is not rollback-resistant: restoring an old copy of a state
 file reintroduces used counters. Never back up, copy or share state. See
