@@ -103,6 +103,24 @@ TEST(filestate_rejects_corruption)
     std::filesystem::remove_all(dir);
 }
 
+// A directory that cannot be opened to sync it fails the write, rather than
+// leaving the rename's durability unknown: until the parent directory is
+// synced, a crash can undo the rename after the caller has signed.
+TEST(filestate_write_fails_when_dir_cannot_be_synced)
+{
+    if (::geteuid() == 0) return; // root bypasses directory permissions
+    const auto dir = TempDir("nosync");
+    // Write and search permission let the rename succeed; without read
+    // permission the directory cannot be opened to sync it.
+    namespace fs = std::filesystem;
+    fs::permissions(dir, fs::perms::owner_write | fs::perms::owner_exec);
+    const Status st = filestate::WriteFile((dir / "state").string(), Bytes{1, 2, 3});
+    fs::permissions(dir, fs::perms::owner_all);
+    CHECK(!st.ok());
+    if (!st.ok()) CHECK(st.error() == Error::Io);
+    fs::remove_all(dir);
+}
+
 TEST(filestate_empty_path)
 {
     filestate::FileStateIO io("");

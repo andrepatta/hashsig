@@ -10,7 +10,15 @@ import (
 	"github.com/andrepatta/hashsig/go/state"
 )
 
+func skipIfCommitUnsupported(t *testing.T) {
+	t.Helper()
+	if !commitSupported {
+		t.Skip("durable commit not supported on this platform")
+	}
+}
+
 func TestRoundTrip(t *testing.T) {
+	skipIfCommitUnsupported(t)
 	path := filepath.Join(t.TempDir(), "state")
 	body := []byte{1, 2, 3, 4, 5, 6, 7, 8}
 	if err := WriteFile(path, body); err != nil {
@@ -28,6 +36,7 @@ func TestRoundTrip(t *testing.T) {
 // TestCRCRejectsCorruption flips a byte inside the body and expects
 // the read to fail with state.ErrCorrupted.
 func TestCRCRejectsCorruption(t *testing.T) {
+	skipIfCommitUnsupported(t)
 	path := filepath.Join(t.TempDir(), "state")
 	body := []byte{1, 2, 3, 4, 5, 6, 7, 8}
 	if err := WriteFile(path, body); err != nil {
@@ -62,6 +71,7 @@ func TestRejectsWrongLength(t *testing.T) {
 // triggers state.ErrCorrupted rather than the file-missing reinit path
 // that would reset counters to 0 (catastrophic for stateful sigs).
 func TestNoSilentReinitOnCorruption(t *testing.T) {
+	skipIfCommitUnsupported(t)
 	path := filepath.Join(t.TempDir(), "state")
 	body := make([]byte, 16)
 	body[0] = 0xAA
@@ -88,6 +98,7 @@ func TestNoSilentReinitOnCorruption(t *testing.T) {
 }
 
 func TestFileStateIO_Corruption(t *testing.T) {
+	skipIfCommitUnsupported(t)
 	tmp := t.TempDir() + "/s"
 	f := &FileStateIO{Path: tmp}
 	if err := f.Write([]byte("hello")); err != nil {
@@ -115,6 +126,25 @@ func TestFileStateIO_MissingReturnsNotExist(t *testing.T) {
 	}
 	if !os.IsNotExist(err) && !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("Read of missing: got %v want os.ErrNotExist", err)
+	}
+}
+
+// A failed commit (rename or directory sync) is a failed write: until
+// the parent directory is synced, a crash can undo the rename after the
+// caller has signed.
+func TestWriteReportsCommitFailure(t *testing.T) {
+	failure := errors.New("injected commit failure")
+	path := filepath.Join(t.TempDir(), "state")
+	var gotTmp, gotPath string
+	err := writeFile(path, []byte{1, 2, 3}, func(tmp, dst string) error {
+		gotTmp, gotPath = tmp, dst
+		return failure
+	})
+	if !errors.Is(err, failure) {
+		t.Fatalf("writeFile: got %v, want the commit error", err)
+	}
+	if gotTmp != path+".tmp" || gotPath != path {
+		t.Fatalf("commit called with (%q, %q), want (%q, %q)", gotTmp, gotPath, path+".tmp", path)
 	}
 }
 
